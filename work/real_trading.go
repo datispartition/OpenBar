@@ -1101,8 +1101,8 @@ func realDecimalText(n *big.Rat) string {
 
 func realManualTradePnL(trade realManualTrade) (string, bool) {
 	qty, entry, exit := realDecimal(trade.Amount), realDecimal(trade.EntryPrice), realDecimal(trade.ExitPrice)
-	fee := realDecimal(trade.Fee)
-	if qty.Sign() <= 0 || entry.Sign() <= 0 || exit.Sign() <= 0 || fee.Sign() < 0 {
+	fee, feeOK := new(big.Rat).SetString(trade.Fee)
+	if qty.Sign() <= 0 || entry.Sign() <= 0 || exit.Sign() <= 0 || !feeOK || fee.Sign() < 0 {
 		return "", false
 	}
 	delta := new(big.Rat).Sub(exit, entry)
@@ -1129,11 +1129,16 @@ func (a *application) saveManualRealTrade() {
 		return
 	}
 	d.ID = realClientID()
+	d.Profile = trading.ProfileID(s.Config)
+	if d.Profile == "" {
+		s.Message = lang.T("Select a saved trading profile before saving a manual trade.")
+		return
+	}
 	if d.ID == "" {
 		s.Message = lang.T("Could not create a trade record ID.")
 		return
 	}
-	d.Profile, d.PnL, d.At = trading.ProfileID(s.Config), pnl, time.Now()
+	d.PnL, d.At = pnl, time.Now()
 	s.Journal.ManualTrades = append(s.Journal.ManualTrades, d)
 	if err := a.saveRealJournal(); err != nil {
 		s.Journal.ManualTrades = s.Journal.ManualTrades[:len(s.Journal.ManualTrades)-1]
@@ -1453,9 +1458,10 @@ func validRealJournal(j realJournal) bool {
 	}
 	for _, trade := range j.ManualTrades {
 		_, pnlOK := new(big.Rat).SetString(trade.PnL)
+		fee, feeOK := new(big.Rat).SetString(trade.Fee)
 		if trade.ID == "" || trade.Profile == "" || trade.Symbol == "" || (trade.Side != "long" && trade.Side != "short") ||
 			realDecimal(trade.Amount).Sign() <= 0 || realDecimal(trade.EntryPrice).Sign() <= 0 || realDecimal(trade.ExitPrice).Sign() <= 0 ||
-			realDecimal(trade.Fee).Sign() < 0 || trade.Notes != strings.TrimSpace(trade.Notes) || len(trade.Notes) > 500 || !pnlOK || trade.At.IsZero() {
+			!feeOK || fee.Sign() < 0 || trade.Notes != strings.TrimSpace(trade.Notes) || len(trade.Notes) > 500 || !pnlOK || trade.At.IsZero() {
 			return false
 		}
 	}
