@@ -541,9 +541,6 @@ func (c *Client) ProtectWithClientIDs(ctx context.Context, p Position, stopLoss,
 	if c.cfg.Exchange == Exness { // one sltp order per position
 		return c.exnessProtect(ctx, p, stopLoss, takeProfit)
 	}
-	if c.cfg.Exchange == Toobit {
-		return c.toobitProtect(ctx, p, stopLoss, takeProfit)
-	}
 	if stopLoss == "" && takeProfit == "" {
 		return nil, errors.New("Enter a stop loss or take profit")
 	}
@@ -561,6 +558,9 @@ func (c *Client) ProtectWithClientIDs(ctx context.Context, p Position, stopLoss,
 	}
 	if (p.Side == "long" && (stopLoss != "" && compare(stopLoss, p.MarkPrice) >= 0 || takeProfit != "" && compare(takeProfit, p.MarkPrice) <= 0)) || (p.Side == "short" && (stopLoss != "" && compare(stopLoss, p.MarkPrice) <= 0 || takeProfit != "" && compare(takeProfit, p.MarkPrice) >= 0)) {
 		return nil, errors.New("Stop loss and take profit must be on the correct side of the current mark price")
+	}
+	if c.cfg.Exchange == Toobit {
+		return c.toobitProtect(ctx, p, stopLoss, takeProfit)
 	}
 	var orders []Order
 	for _, v := range []struct{ price, kind, id string }{{stopLoss, "stop_loss", stopLossID}, {takeProfit, "take_profit", takeProfitID}} {
