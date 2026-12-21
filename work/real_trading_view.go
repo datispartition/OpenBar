@@ -1424,7 +1424,7 @@ func (a *application) buildRealTradingDialog(t *ui.Theme, k palette) {
 						} else {
 							ui.Text(lang.T("Enter the quantity and prices to preview net PnL.")).Style(mygostyle.FontSize(11.5), mygostyle.TextColor(t.TextMuted))
 						}
-						ui.Button(lang.T("Save manual trade")).Key("manual-trade-save").Disabled(modelValue(a, func() bool { return !a.realCanWrite() })).OnClick(func() {
+						ui.Button(lang.T("Save manual trade")).Key("manual-trade-save").Disabled(s.JournalErr != "" || s.Writing).OnClick(func() {
 							a.saveManualRealTrade()
 							a.publishUI()
 						})
@@ -1436,7 +1436,7 @@ func (a *application) buildRealTradingDialog(t *ui.Theme, k palette) {
 								ui.Text(strings.ToUpper(trade.Side)+" · "+trade.Symbol+" · "+trade.Amount+" @ "+trade.EntryPrice+" → "+trade.ExitPrice).Style(mygostyle.FontSize(11.5), mygostyle.Grow(1), mygostyle.MinWidth(0))
 								pnl := realNumber(trade.PnL)
 								ui.Text(a.realSignedMoney(pnl)).Style(mygostyle.FontSize(11.5), mygostyle.FontWeight(600), mygostyle.TextColor(k.move(pnl)), mygostyle.Width(100), mygostyle.TextAlign(mygostyle.End))
-								ui.Button(lang.T("Delete")).Key("manual-trade-delete-"+trade.ID).Disabled(modelValue(a, func() bool { return !a.realCanWrite() })).OnClick(func() { a.deleteManualRealTrade(trade.ID); a.publishUI() })
+								ui.Button(lang.T("Delete")).Key("manual-trade-delete-"+trade.ID).Disabled(s.JournalErr != "" || s.Writing).OnClick(func() { a.deleteManualRealTrade(trade.ID); a.publishUI() })
 							})
 							if trade.Notes != "" { ui.Text(trade.Notes).Style(mygostyle.FontSize(11), mygostyle.TextColor(t.TextMuted)) }
 						}
