@@ -251,17 +251,35 @@ func (c *Client) toobitProtect(ctx context.Context, p Position, stopLoss, takePr
 	q := values("symbol", p.Symbol, "side", strings.ToUpper(p.Side))
 	if stopLoss != "" { q.Set("stopLoss", stopLoss) }
 	if takeProfit != "" { q.Set("takeProfit", takeProfit) }
-	v, err := c.request(ctx, "POST", "/api/v1/futures/position/trading-stop", q, nil, "")
+	_, err := c.request(ctx, "POST", "/api/v1/futures/position/trading-stop", q, nil, "")
 	if err != nil { return nil, err }
-	_ = v // The endpoint confirms the position-level stop settings, not order IDs.
+	// The write response has no order IDs. Confirm the new protective orders
+	// are visible as ORDER_NEW before reporting protection as active.
+	open, err := c.toobitOrders(ctx, p.Symbol, false)
+	if err != nil {
+		return nil, fmt.Errorf("Toobit accepted the TP/SL update but the protective orders could not be verified: %w", err)
+	}
 	var out []Order
+	find := func(kind, price string) (Order, bool) {
+		for _, o := range open {
+			if !o.Algo || o.Type != kind || o.PositionSide != p.Side || o.TriggerPrice != price || o.ID == "" {
+				continue
+			}
+			if o.Status == "new" || o.Status == "active" {
+				return o, true
+			}
+		}
+		return Order{}, false
+	}
 	if stopLoss != "" {
-		o := Order{Symbol:p.Symbol, Side:closeSide(p), Type:"stop_loss", TriggerPrice:stopLoss, StopLoss:stopLoss, Algo:true, ReduceOnly:true}
-		setExitTrigger(&o); out = append(out, o)
+		o, ok := find("stop_loss", stopLoss)
+		if !ok { return out, errors.New("Toobit did not confirm the stop-loss order as active") }
+		out = append(out, o)
 	}
 	if takeProfit != "" {
-		o := Order{Symbol:p.Symbol, Side:closeSide(p), Type:"take_profit", TriggerPrice:takeProfit, TakeProfit:takeProfit, Algo:true, ReduceOnly:true}
-		setExitTrigger(&o); out = append(out, o)
+		o, ok := find("take_profit", takeProfit)
+		if !ok { return out, errors.New("Toobit did not confirm the take-profit order as active") }
+		out = append(out, o)
 	}
 	return out, nil
 }
