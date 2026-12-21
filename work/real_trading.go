@@ -227,7 +227,9 @@ func realChartSymbol(cfg trading.Config, chart string) (string, error) {
 	if quote == "" || strings.ContainsAny(native, ":/- ") || strings.ToUpper(native) != native || perp && quote != "USDT" {
 		return "", errors.New(lang.T("无法将当前图表转换为交易所交易对"))
 	}
-	if cfg.Exchange == trading.OKX {
+	if cfg.Exchange == trading.Toobit {
+		native = base + "-SWAP-USDT"
+	} else if cfg.Exchange == trading.OKX {
 		native = base + "-" + quote
 		if perp {
 			native += "-SWAP"
