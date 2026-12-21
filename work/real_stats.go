@@ -133,9 +133,11 @@ func computeRealStats(ex trading.Exchange, orders []trading.Order, balance, unre
 		// OKX reports contract counts in sz/accFillSz; convert to base coins
 		// with the same face value used when sizing live orders.
 		if ex == trading.OKX {
-			if face, ok := trading.FaceValue(o.Symbol); ok {
-				qty *= face
-			}
+			if face, ok := trading.FaceValue(o.Symbol); ok { qty *= face }
+		} else if ex == trading.Toobit {
+			face := realNumber(o.ContractMultiplier)
+			if face <= 0 { continue }
+			qty *= face
 		}
 		if qty <= 0 || price <= 0 {
 			continue
