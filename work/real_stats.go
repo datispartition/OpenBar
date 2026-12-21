@@ -95,9 +95,13 @@ func computeRealStats(ex trading.Exchange, orders []trading.Order, balance, unre
 		}
 		return b
 	}
+	feeForOrder := func(o trading.Order) float64 {
+		if ex == trading.Toobit && o.FeeAsset != "" && !strings.EqualFold(o.FeeAsset, "USDT") { return 0 }
+		return realNumber(o.Fee)
+	}
 	closeLots := func(lots *[]realLot, o trading.Order, qty, price float64, long bool) {
 		remaining := qty
-		closeFee := realNumber(o.Fee)
+		closeFee := feeForOrder(o)
 		for remaining > 1e-12 && len(*lots) > 0 {
 			lot := &(*lots)[0]
 			take := math.Min(lot.qty, remaining)
@@ -170,7 +174,7 @@ func computeRealStats(ex trading.Exchange, orders []trading.Order, balance, unre
 			long := ps == "long"
 			if long == (o.Side == "buy") { // opening: long+buy or short+sell
 				if long {
-					b.longs = append(b.longs, realLot{price: price, qty: qty, fee: realNumber(o.Fee)})
+					b.longs = append(b.longs, realLot{price: price, qty: qty, fee: feeForOrder(o)})
 				} else {
 					b.shorts = append(b.shorts, realLot{price: price, qty: qty, fee: realNumber(o.Fee)})
 				}
@@ -187,7 +191,7 @@ func computeRealStats(ex trading.Exchange, orders []trading.Order, balance, unre
 					closeLots(&b.nets, o, cover, price, false)
 				}
 				if rest := qty - cover; rest > 0 {
-					b.nets = append(b.nets, realLot{price: price, qty: rest, fee: realNumber(o.Fee) * (rest / qty)})
+					b.nets = append(b.nets, realLot{price: price, qty: rest, fee: feeForOrder(o) * (rest / qty)})
 				}
 				b.netPos += qty
 			} else if o.Side == "sell" {
