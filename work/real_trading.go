@@ -59,9 +59,15 @@ type realOperation struct {
 	Profile, Symbol, Kind, IDs, Message string
 }
 
+type realManualTrade struct {
+	ID, Profile, Symbol, Side, Amount, EntryPrice, ExitPrice, Fee, PnL, Notes string
+	At time.Time
+}
+
 type realJournal struct {
-	Intents    []realProtectionIntent
-	Operations []realOperation
+	Intents      []realProtectionIntent
+	Operations   []realOperation
+	ManualTrades []realManualTrade
 }
 
 // realStopPreset is the toolbar's entry stop/target pair for one symbol.
@@ -182,6 +188,7 @@ type realTradingState struct {
 	guardCtx                                                                           context.Context
 	JournalErr                                                                         string
 	Journal                                                                            realJournal
+	ManualDraft                                                                        realManualTrade
 	journalLoaded                                                                      bool
 	Rebind                                                                             bool
 	// Tests replace the timer loop; request execution still uses spawn/post.
@@ -1352,7 +1359,7 @@ func realProtectionAccepted(status string) bool {
 	return false
 }
 func validRealJournal(j realJournal) bool {
-	if len(j.Intents) > 1000 || len(j.Operations) > 1000 {
+	if len(j.Intents) > 1000 || len(j.Operations) > 1000 || len(j.ManualTrades) > 2000 {
 		return false
 	}
 	seen := map[string]bool{}
@@ -1376,6 +1383,14 @@ func validRealJournal(j realJournal) bool {
 			return false
 		}
 		if in.TP != "" && realDecimal(in.TP).Sign() <= 0 {
+			return false
+		}
+	}
+	for _, trade := range j.ManualTrades {
+		if trade.ID == "" || trade.Profile == "" || trade.Symbol == "" || (trade.Side != "long" && trade.Side != "short") ||
+			realDecimal(trade.Amount).Sign() <= 0 || realDecimal(trade.EntryPrice).Sign() <= 0 || realDecimal(trade.ExitPrice).Sign() <= 0 ||
+			realDecimal(trade.Fee).Sign() < 0 || trade.Notes != strings.TrimSpace(trade.Notes) || len(trade.Notes) > 500 ||
+			realDecimal(trade.PnL).Cmp(realDecimal(trade.PnL)) != 0 || trade.At.IsZero() {
 			return false
 		}
 	}
