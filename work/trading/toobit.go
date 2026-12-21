@@ -52,6 +52,7 @@ func toobitOrder(r map[string]any) Order {
 		AvgPrice: str(r, "avgPrice"), Status: status,
 		TriggerPrice: firstText(r, "stopPrice"),
 		Time: firstText(r, "time", "updateTime"),
+		ContractMultiplier: str(r, "contractMultiplier"),
 		PositionSide: posSide,
 		Algo: strings.EqualFold(str(r, "type"), "STOP_PROFIT_LOSS"),
 		ReduceOnly: strings.HasSuffix(side, "_CLOSE"),
