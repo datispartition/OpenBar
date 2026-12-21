@@ -1386,6 +1386,9 @@ func (a *application) buildRealTradingDialog(t *ui.Theme, k palette) {
 							})
 						}
 						orderTable("当前委托", s.Orders, true, false)
+						if s.Config.Exchange == trading.Toobit {
+							ui.Text(lang.T("Toobit execution history is available through the exchange API for the most recent 90 days, up to 1,000 fills per query." )).Style(mygostyle.FontSize(11.5), mygostyle.TextColor(t.TextMuted))
+						}
 						if s.HistoryErr != "" {
 							ui.Text(s.HistoryErr).Style(mygostyle.TextColor(k.down), mygostyle.FontSize(12))
 						}
