@@ -132,3 +132,18 @@ func TestComputeRealStatsPairsPerSymbol(t *testing.T) {
 		}
 	}
 }
+
+func TestComputeRealStatsToobitContractMultiplier(t *testing.T) {
+	orders := []trading.Order{
+		{ID: "entry", Symbol: "SOL-SWAP-USDT", Side: "buy", PositionSide: "long", Filled: "100", AvgPrice: "100", ContractMultiplier: "0.1", Status: "filled", Time: "1700000000000"},
+		{ID: "exit", Symbol: "SOL-SWAP-USDT", Side: "sell", PositionSide: "long", Filled: "100", AvgPrice: "110", ContractMultiplier: "0.1", Status: "filled", Time: "1700000001000", ReduceOnly: true},
+	}
+	// 100 contracts × 0.1 SOL = 10 SOL; a 10 USDT move yields +100 USDT.
+	st := computeRealStats(trading.Toobit, orders, 1100, 0)
+	if math.Abs(st.RealizedPnL-100) > 1e-9 {
+		t.Fatalf("Toobit realized PnL = %v, want 100", st.RealizedPnL)
+	}
+	if len(st.Closed) != 1 || math.Abs(st.Closed[0].Qty-10) > 1e-9 {
+		t.Fatalf("Toobit closed trades = %+v, want 10 SOL", st.Closed)
+	}
+}
