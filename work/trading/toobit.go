@@ -234,8 +234,16 @@ func (c *Client) toobitPlace(ctx context.Context, r OrderRequest) (Order, error)
 
 func (c *Client) toobitCancel(ctx context.Context, o Order) error {
 	if o.ID == "" { return errors.New("Toobit cancellation requires an exchange order ID") }
-	_, err := c.request(ctx, "DELETE", "/api/v1/futures/cancelOrderByIds", values("ids", o.ID), nil, o.ClientID)
-	return err
+	v, err := c.request(ctx, "DELETE", "/api/v1/futures/cancelOrderByIds", values("ids", o.ID), nil, o.ClientID)
+	if err != nil { return err }
+	result := obj(v)["result"]
+	for _, row := range rows(result) {
+		code := str(row, "code")
+		if code != "" && code != "200" && code != "0" {
+			return &APIError{Exchange: Toobit, Code: c.redact(code), Message: "Toobit could not cancel order " + c.redact(str(row, "orderId"))}
+		}
+	}
+	return nil
 }
 
 func (c *Client) toobitProtect(ctx context.Context, p Position, stopLoss, takeProfit string) ([]Order, error) {
