@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/big"
 	"net/http"
 	"strconv"
 	"strings"
@@ -76,6 +77,18 @@ func toobitOrder(r map[string]any) Order {
 	return o
 }
 
+func toobitAddDecimal(a, b string) string {
+	x, okX := new(big.Rat).SetString(a)
+	y, okY := new(big.Rat).SetString(b)
+	if !okX { x = new(big.Rat) }
+	if !okY { y = new(big.Rat) }
+	scale := 8
+	for _, raw := range []string{a, b} {
+		if _, frac, ok := strings.Cut(raw, "."); ok && len(frac) > scale { scale = len(frac) }
+	}
+	return new(big.Rat).Add(x, y).FloatString(scale)
+}
+
 func (c *Client) toobitBalances(ctx context.Context) ([]Balance, error) {
 	v, err := c.request(ctx, "GET", "/api/v1/futures/balance", values(), nil, "")
 	if err != nil { return nil, err }
@@ -85,7 +98,7 @@ func (c *Client) toobitBalances(ctx context.Context) ([]Balance, error) {
 	for _, r := range rs {
 		b := Balance{Asset: firstText(r, "coin", "asset"), Total: str(r, "balance"), Free: str(r, "availableBalance")}
 		if b.Asset == "" || !number(b.Total) || !number(b.Free) { return nil, errors.New("Invalid Toobit futures balance row") }
-		b.Locked, _ = subtractDecimal(b.Total, b.Free)
+		b.Locked = toobitAddDecimal(str(r, "positionMargin"), str(r, "orderMargin"))
 		out = append(out, b)
 	}
 	return out, nil
