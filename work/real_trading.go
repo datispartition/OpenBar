@@ -1387,10 +1387,10 @@ func validRealJournal(j realJournal) bool {
 		}
 	}
 	for _, trade := range j.ManualTrades {
+		_, pnlOK := new(big.Rat).SetString(trade.PnL)
 		if trade.ID == "" || trade.Profile == "" || trade.Symbol == "" || (trade.Side != "long" && trade.Side != "short") ||
 			realDecimal(trade.Amount).Sign() <= 0 || realDecimal(trade.EntryPrice).Sign() <= 0 || realDecimal(trade.ExitPrice).Sign() <= 0 ||
-			realDecimal(trade.Fee).Sign() < 0 || trade.Notes != strings.TrimSpace(trade.Notes) || len(trade.Notes) > 500 ||
-			realDecimal(trade.PnL).Cmp(realDecimal(trade.PnL)) != 0 || trade.At.IsZero() {
+			realDecimal(trade.Fee).Sign() < 0 || trade.Notes != strings.TrimSpace(trade.Notes) || len(trade.Notes) > 500 || !pnlOK || trade.At.IsZero() {
 			return false
 		}
 	}
