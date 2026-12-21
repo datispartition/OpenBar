@@ -87,7 +87,8 @@ func TestToobitRequestSignatureAndAPIKeyHeader(t *testing.T) {
 	}
 	v, err := c.request(context.Background(), "GET", "/api/v1/futures/balance", values("category", "USDT"), nil, "")
 	if err != nil { t.Fatal(err) }
-	if obj(v)["code"] == nil { t.Fatalf("unexpected response: %#v", v) }
+	m, ok := v.(map[string]any)
+	if !ok || str(m, "code") != "200" { t.Fatalf("unexpected response: %#v", v) }
 }
 
 func TestToobitOrderRequestSignatureIncludesBody(t *testing.T) {
