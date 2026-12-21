@@ -49,6 +49,7 @@ func BaseSymbol(symbol string) string {
 		s = strings.TrimPrefix(strings.TrimPrefix(s, "PF_"), "PI_")
 		return strings.TrimSuffix(s, "USD")
 	}
+	s = strings.TrimSuffix(s, "-SWAP-USDT")
 	s = strings.TrimSuffix(s, "-USDT-SWAP")
 	s = strings.TrimSuffix(s, "-USDT")
 	s = strings.TrimSuffix(s, "USDT")
