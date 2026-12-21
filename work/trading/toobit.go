@@ -361,7 +361,7 @@ func (c *Client) toobitProtect(ctx context.Context, p Position, stopLoss, takePr
 	var out []Order
 	find := func(kind, price string) (Order, bool) {
 		for _, o := range open {
-			if !o.Algo || o.Type != kind || o.PositionSide != p.Side || o.TriggerPrice != price || o.ID == "" {
+			if !o.Algo || o.Type != kind || o.PositionSide != p.Side || !positive(o.TriggerPrice) || compare(o.TriggerPrice, price) != 0 || o.ID == "" {
 				continue
 			}
 			if o.Status == "new" || o.Status == "active" {
