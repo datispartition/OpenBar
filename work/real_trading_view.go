@@ -630,7 +630,7 @@ func (a *application) realOrderControls(t *ui.Theme, k palette, compact bool) {
 		sizeLabel = sizeText(s.SizePct)
 	}
 	sizeHint := lang.T("下单数量：固定数量或可用资金百分比")
-	if s.Config.Exchange == trading.Toobit { sizeHint = lang.T("Toobit orders use contract counts. Percentage sizing is disabled until contract rules can be verified.") }
+	if s.Config.Exchange == trading.Toobit { sizeHint = lang.T("Toobit orders use contract counts. Contract rules are checked before submission; percentage sizing is not available yet.") }
 	a.paperMenuButton(t, k, "real-size", sizeLabel, sizeHint, &s.SizeMenu, nil, func() {
 		ui.Column().Style(mygostyle.Width(150), mygostyle.Padding(4), mygostyle.Gap(2)).Children(func() {
 			paperChoice(t, k, "real-size-fixed", lang.T("固定数量"), s.SizeMode == "fixed", false).OnClick(func() {
