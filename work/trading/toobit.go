@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // Toobit uses contract-count quantities and the native symbol form
@@ -145,7 +147,7 @@ func (c *Client) toobitTrades(ctx context.Context, symbol string) ([]Order, erro
 	if !positive(multiplier) {
 		return nil, errors.New("Toobit contract multiplier is unavailable; fill-level PnL cannot be calculated safely")
 	}
-	v, err := c.request(ctx, "GET", "/api/v1/futures/userTrades", values("symbol", symbol, "limit", "1000"), nil, "")
+	v, err := c.request(ctx, "GET", "/api/v1/futures/userTrades", values("symbol", symbol, "limit", "1000", "startTime", strconv.FormatInt(time.Now().AddDate(0, 0, -90).UnixMilli(), 10)), nil, "")
 	if err != nil { return nil, err }
 	rs, err := queryRows(v)
 	if err != nil { return nil, err }
