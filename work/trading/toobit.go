@@ -138,6 +138,8 @@ func (c *Client) toobitPlace(ctx context.Context, r OrderRequest) (Order, error)
 	} else {
 		q.Set("price", r.Price)
 	}
+	if r.stopLoss != "" { q.Set("stopLoss", r.stopLoss) }
+	if r.takeProfit != "" { q.Set("takeProfit", r.takeProfit) }
 	v, err := c.request(ctx, "POST", "/api/v1/futures/order", q, nil, r.ClientID)
 	if err != nil { return Order{}, err }
 	ack, err := c.acknowledged(v, "orderId", "clientOrderId", r.ClientID, true)
