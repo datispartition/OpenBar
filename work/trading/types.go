@@ -59,6 +59,7 @@ type Order struct {
 	Time                                                                          string // exchange timestamp (raw ms, or RFC3339), used for the trade history
 	AvgPrice                                                                      string // actual average fill price (avgPrice / avgPx / priceAvg), used for realized PnL
 	ContractMultiplier                                                           string // base-asset quantity represented by one contract, when the venue reports it
+	Fee, FeeAsset                                                                 string // net execution commission and its settlement asset, when reported
 	ReduceOnly                                                                    bool
 	Algo                                                                          bool
 }
