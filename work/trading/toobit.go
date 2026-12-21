@@ -109,6 +109,33 @@ func (c *Client) toobitPositions(ctx context.Context, symbol string) ([]Position
 	return out, nil
 }
 
+func (c *Client) toobitTrades(ctx context.Context, symbol string) ([]Order, error) {
+	if symbol == "" { return nil, nil } // Toobit requires a symbol for fill history.
+	v, err := c.request(ctx, "GET", "/api/v1/futures/userTrades", values("symbol", symbol, "limit", "1000"), nil, "")
+	if err != nil { return nil, err }
+	rs, err := queryRows(v)
+	if err != nil { return nil, err }
+	out := make([]Order, 0, len(rs))
+	for _, r := range rs {
+		side := strings.ToUpper(str(r, "side"))
+		outSide, posSide := "buy", "long"
+		switch side {
+		case "SELL_OPEN": outSide, posSide = "sell", "short"
+		case "BUY_CLOSE": outSide, posSide = "buy", "short"
+		case "SELL_CLOSE": outSide, posSide = "sell", "long"
+		}
+		qty, price := str(r, "qty"), str(r, "price")
+		if str(r, "id") == "" || !positive(qty) || !positive(price) { continue }
+		out = append(out, Order{
+			ID: str(r, "id"), ClientID: str(r, "orderId"), Symbol: str(r, "symbol"),
+			Side: outSide, PositionSide: posSide, Type: strings.ToLower(str(r, "type")),
+			Amount: qty, Filled: qty, Price: price, AvgPrice: price,
+			Status: "filled", Time: str(r, "time"), ReduceOnly: strings.HasSuffix(side, "_CLOSE"),
+		})
+	}
+	return out, nil
+}
+
 func (c *Client) toobitOrders(ctx context.Context, symbol string, history bool) ([]Order, error) {
 	path := "/api/v1/futures/openOrders"
 	if history { path = "/api/v1/futures/historyOrders" }
@@ -122,6 +149,11 @@ func (c *Client) toobitOrders(ctx context.Context, symbol string, history bool) 
 	for _, r := range rs {
 		if str(r, "orderId") == "" { continue }
 		out = append(out, toobitOrder(r))
+	}
+	if history && symbol != "" {
+		fills, fillErr := c.toobitTrades(ctx, symbol)
+		if fillErr != nil { return out, fillErr }
+		out = append(out, fills...)
 	}
 	return out, nil
 }
