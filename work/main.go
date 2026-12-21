@@ -11,8 +11,6 @@ import (
 	_ "time/tzdata" // the zones the settings offer, on machines without Go
 
 	"github.com/egoist/mygo"
-	_ "github.com/egoist/mygo/locales/zh-Hans" // MyGo's own controls and menus in Chinese
-	_ "github.com/egoist/mygo/locales/zh-Hant"
 	"github.com/egoist/mygo/ui"
 
 	"candle/lang"
@@ -118,7 +116,8 @@ func main() {
 	}
 	// English for those who read no Chinese; Traditional Chinese readers
 	// get OpenBar's Simplified, and MyGo's own controls in Traditional.
-	mygo.App.SetLanguages("en", "zh-Hans", "zh-Hant")
+	// This customized build keeps the complete interface in English.
+	mygo.App.SetLanguages("en")
 	a.lang = language{chosen: mygo.App.ChosenLocale, choose: mygo.App.SetLocale}
 	mygo.App.OnLocaleChanged(func(tag string) {
 		lang.Set(tag)

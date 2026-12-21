@@ -629,20 +629,24 @@ func (a *application) realOrderControls(t *ui.Theme, k palette, compact bool) {
 	if s.SizeMode == "percent" {
 		sizeLabel = sizeText(s.SizePct)
 	}
-	a.paperMenuButton(t, k, "real-size", sizeLabel, lang.T("下单数量：固定数量或可用资金百分比"), &s.SizeMenu, nil, func() {
+	sizeHint := lang.T("下单数量：固定数量或可用资金百分比")
+	if s.Config.Exchange == trading.Toobit { sizeHint = lang.T("Toobit orders use contract counts. Contract rules are checked before submission; percentage sizing is not available yet.") }
+	a.paperMenuButton(t, k, "real-size", sizeLabel, sizeHint, &s.SizeMenu, nil, func() {
 		ui.Column().Style(mygostyle.Width(150), mygostyle.Padding(4), mygostyle.Gap(2)).Children(func() {
 			paperChoice(t, k, "real-size-fixed", lang.T("固定数量"), s.SizeMode == "fixed", false).OnClick(func() {
 				defer a.publishUI()
 				s.SizeMode = "fixed"
 				a.setPopup(&s.SizeMenu, false)
 			})
-			replayDivider(k, false)
-			for _, p := range realSizes {
+			if s.Config.Exchange != trading.Toobit {
+				replayDivider(k, false)
+				for _, p := range realSizes {
 				paperChoice(t, k, "real-size-"+sizeText(p), sizeText(p), s.SizeMode == "percent" && s.SizePct == p, false).OnClick(func() {
 					defer a.publishUI()
 					s.SizeMode, s.SizePct = "percent", p
 					a.setPopup(&s.SizeMenu, false)
 				})
+				}
 			}
 		})
 	})
@@ -653,6 +657,7 @@ func (a *application) realOrderControls(t *ui.Theme, k palette, compact bool) {
 			Label(lang.T("真实委托数量")).ReadOnly(s.Writing)
 	}
 	unit := lang.T("基础币")
+	if s.Config.Exchange == trading.Toobit { unit = lang.T("Contracts") }
 	if s.Config.Exchange == trading.OKX && s.Config.Market == trading.Perpetual {
 		unit = lang.T("张")
 	}
@@ -1360,7 +1365,9 @@ func (a *application) buildRealTradingDialog(t *ui.Theme, k palette) {
 											}
 										}
 										ui.Text(o.Symbol+" · "+typeText).Style(mygostyle.FontSize(11.5), mygostyle.FontFeatures("tnum"), mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.SingleLine(true))
-										ui.Text(o.Filled+"/"+o.Amount).Style(mygostyle.FontSize(11.5), mygostyle.FontFeatures("tnum"), mygostyle.Width(120), mygostyle.NoShrink(true), mygostyle.TextAlign(mygostyle.End), mygostyle.SingleLine(true))
+										qtyText := o.Filled+"/"+o.Amount
+										if o.ContractMultiplier != "" { qtyText += " ctr" }
+										ui.Text(qtyText).Style(mygostyle.FontSize(11.5), mygostyle.FontFeatures("tnum"), mygostyle.Width(120), mygostyle.NoShrink(true), mygostyle.TextAlign(mygostyle.End), mygostyle.SingleLine(true))
 										price := o.Price
 										if price == "" || price == "0" {
 											price = o.TriggerPrice
@@ -1385,10 +1392,60 @@ func (a *application) buildRealTradingDialog(t *ui.Theme, k palette) {
 							})
 						}
 						orderTable("当前委托", s.Orders, true, false)
+						if s.Config.Exchange == trading.Toobit {
+							ui.Text(lang.T("Toobit execution history is available through the exchange API for the most recent 90 days, up to 1,000 fills per query." )).Style(mygostyle.FontSize(11.5), mygostyle.TextColor(t.TextMuted))
+						}
 						if s.HistoryErr != "" {
 							ui.Text(s.HistoryErr).Style(mygostyle.TextColor(k.down), mygostyle.FontSize(12))
 						}
 						orderTable("交易所订单记录", sortedRealHistoryDesc(s.History), false, true)
+						ui.Text(lang.T("Manual Trade Journal")).Style(mygostyle.FontSize(13), mygostyle.FontWeight(600), mygostyle.Padding(8, 0, 0, 0))
+						ui.Text(lang.T("Record trades that were opened or closed outside this account connection. PnL is calculated from side, quantity, entry, exit, and fees; records are saved on this device." )).Style(mygostyle.FontSize(11.5), mygostyle.TextColor(t.TextMuted))
+						draft := &s.ManualDraft
+						if draft.Fee == "" { draft.Fee = "0" }
+						ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Gap(8), mygostyle.Align(mygostyle.Center)).Children(func() {
+							ui.Text(lang.T("Side")).Style(mygostyle.FontSize(11.5), mygostyle.Width(60))
+							ui.Button(lang.T("Long")).Key("manual-trade-long").Disabled(draft.Side == "long").OnClick(func() { draft.Side = "long"; a.publishUI() })
+							ui.Button(lang.T("Short")).Key("manual-trade-short").Disabled(draft.Side == "short").OnClick(func() { draft.Side = "short"; a.publishUI() })
+						})
+						manualInput := func(label, key, placeholder string, value *string, width float32) {
+							sig := ui.NewSignal(*value)
+							ui.TextInput(sig).OnChange(func() { *value = sig.Peek(); a.publishUI() }).Placeholder(lang.T(placeholder)).Key(key).
+								Style(mygostyle.Width(width), mygostyle.Height(30), mygostyle.FontSize(12), mygostyle.FontFeatures("tnum"), mygostyle.Background(k.bg)).
+								Label(lang.T(label)).ReadOnly(s.Writing)
+						}
+						ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Gap(8), mygostyle.Align(mygostyle.Center)).Children(func() {
+							manualInput("Symbol", "manual-trade-symbol", "SOLUSDT", &draft.Symbol, 150)
+							manualInput("Quantity (base asset)", "manual-trade-amount", "0.5", &draft.Amount, 110)
+							manualInput("Entry price", "manual-trade-entry", "100", &draft.EntryPrice, 110)
+							manualInput("Exit price", "manual-trade-exit", "105", &draft.ExitPrice, 110)
+							manualInput("Fees (USDT)", "manual-trade-fee", "0", &draft.Fee, 100)
+						})
+						notesSig := ui.NewSignal(draft.Notes)
+						ui.TextInput(notesSig).OnChange(func() { draft.Notes = notesSig.Peek(); a.publishUI() }).Placeholder(lang.T("Notes (optional)")).Key("manual-trade-notes").
+							Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(30), mygostyle.FontSize(12), mygostyle.Background(k.bg)).
+							Label(lang.T("Notes")).ReadOnly(s.Writing)
+						if pnl, ok := realManualTradePnL(*draft); ok {
+							ui.Text(lang.F("Estimated net PnL: %s", a.realSignedMoney(realNumber(pnl)))).Style(mygostyle.FontSize(12), mygostyle.FontWeight(600), mygostyle.TextColor(k.move(realNumber(pnl))))
+						} else {
+							ui.Text(lang.T("Enter the quantity and prices to preview net PnL.")).Style(mygostyle.FontSize(11.5), mygostyle.TextColor(t.TextMuted))
+						}
+						ui.Button(lang.T("Save manual trade")).Key("manual-trade-save").Disabled(s.JournalErr != "" || s.Writing).OnClick(func() {
+							a.saveManualRealTrade()
+							a.publishUI()
+						})
+						for i := len(s.Journal.ManualTrades)-1; i >= 0; i-- {
+							trade := s.Journal.ManualTrades[i]
+							if trade.Profile != trading.ProfileID(s.Config) { continue }
+							ui.Row().Key("manual-trade-row-"+trade.ID).Style(mygostyle.Width(mygostyle.Fill), mygostyle.Gap(8), mygostyle.Align(mygostyle.Center), mygostyle.BorderColor(k.line.Alpha(0.5)), mygostyle.BorderWidth(0, 0, 1, 0)).Children(func() {
+								ui.Text(trade.At.Local().Format("2006-01-02 15:04")).Style(mygostyle.FontSize(11), mygostyle.TextColor(t.TextMuted), mygostyle.Width(120))
+								ui.Text(strings.ToUpper(trade.Side)+" · "+trade.Symbol+" · "+trade.Amount+" @ "+trade.EntryPrice+" → "+trade.ExitPrice).Style(mygostyle.FontSize(11.5), mygostyle.Grow(1), mygostyle.MinWidth(0))
+								pnl := realNumber(trade.PnL)
+								ui.Text(a.realSignedMoney(pnl)).Style(mygostyle.FontSize(11.5), mygostyle.FontWeight(600), mygostyle.TextColor(k.move(pnl)), mygostyle.Width(100), mygostyle.TextAlign(mygostyle.End))
+								ui.Button(lang.T("Delete")).Key("manual-trade-delete-"+trade.ID).Disabled(s.JournalErr != "" || s.Writing).OnClick(func() { a.deleteManualRealTrade(trade.ID); a.publishUI() })
+							})
+							if trade.Notes != "" { ui.Text(trade.Notes).Style(mygostyle.FontSize(11), mygostyle.TextColor(t.TextMuted)) }
+						}
 						for _, in := range s.Journal.Intents {
 							if in.State == "complete" || in.State == "rejected" {
 								continue

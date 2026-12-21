@@ -59,9 +59,15 @@ type realOperation struct {
 	Profile, Symbol, Kind, IDs, Message string
 }
 
+type realManualTrade struct {
+	ID, Profile, Symbol, Side, Amount, EntryPrice, ExitPrice, Fee, PnL, Notes string
+	At time.Time
+}
+
 type realJournal struct {
-	Intents    []realProtectionIntent
-	Operations []realOperation
+	Intents      []realProtectionIntent
+	Operations   []realOperation
+	ManualTrades []realManualTrade
 }
 
 // realStopPreset is the toolbar's entry stop/target pair for one symbol.
@@ -140,6 +146,10 @@ func (a *application) loadRealSize(id realIdentity) {
 	a.rememberRealSize()
 	preset := a.set.RealSizePresets[realStopScope(id)]
 	s := &a.realTrade
+	if id.Config.Exchange == trading.Toobit {
+		s.SizeMode, s.Amount, s.SizePct = "fixed", preset.Amount, 0
+		return
+	}
 	if preset.SizeMode == "" {
 		s.SizeMode, s.Amount, s.SizePct = defaultRealSizeMode, "", defaultRealSizePct
 		return
@@ -182,6 +192,7 @@ type realTradingState struct {
 	guardCtx                                                                           context.Context
 	JournalErr                                                                         string
 	Journal                                                                            realJournal
+	ManualDraft                                                                        realManualTrade
 	journalLoaded                                                                      bool
 	Rebind                                                                             bool
 	// Tests replace the timer loop; request execution still uses spawn/post.
@@ -227,7 +238,9 @@ func realChartSymbol(cfg trading.Config, chart string) (string, error) {
 	if quote == "" || strings.ContainsAny(native, ":/- ") || strings.ToUpper(native) != native || perp && quote != "USDT" {
 		return "", errors.New(lang.T("无法将当前图表转换为交易所交易对"))
 	}
-	if cfg.Exchange == trading.OKX {
+	if cfg.Exchange == trading.Toobit {
+		native = base + "-SWAP-USDT"
+	} else if cfg.Exchange == trading.OKX {
 		native = base + "-" + quote
 		if perp {
 			native += "-SWAP"
@@ -1090,6 +1103,76 @@ func realDecimalText(n *big.Rat) string {
 	return strings.TrimRight(strings.TrimRight(n.FloatString(18), "0"), ".")
 }
 
+func realManualTradePnL(trade realManualTrade) (string, bool) {
+	qty, entry, exit := realDecimal(trade.Amount), realDecimal(trade.EntryPrice), realDecimal(trade.ExitPrice)
+	fee, feeOK := new(big.Rat).SetString(trade.Fee)
+	if qty.Sign() <= 0 || entry.Sign() <= 0 || exit.Sign() <= 0 || !feeOK || fee.Sign() < 0 {
+		return "", false
+	}
+	delta := new(big.Rat).Sub(exit, entry)
+	if trade.Side == "short" { delta.Neg(delta) } else if trade.Side != "long" { return "", false }
+	pnl := new(big.Rat).Mul(delta, qty)
+	pnl.Sub(pnl, fee)
+	return realDecimalText(pnl), true
+}
+
+func (a *application) saveManualRealTrade() {
+	s := &a.realTrade
+	d := s.ManualDraft
+	d.Symbol, d.Notes = strings.TrimSpace(d.Symbol), strings.TrimSpace(d.Notes)
+	d.Amount, d.EntryPrice, d.ExitPrice = strings.TrimSpace(d.Amount), strings.TrimSpace(d.EntryPrice), strings.TrimSpace(d.ExitPrice)
+	d.Fee = strings.TrimSpace(d.Fee)
+	if d.Fee == "" { d.Fee = "0" }
+	if d.Symbol == "" || d.Side != "long" && d.Side != "short" || len(d.Notes) > 500 {
+		s.Message = lang.T("Enter a symbol, choose Long or Short, and keep notes under 500 characters.")
+		return
+	}
+	pnl, ok := realManualTradePnL(d)
+	if !ok {
+		s.Message = lang.T("Enter positive quantity, entry price, exit price, and a non-negative fee.")
+		return
+	}
+	d.ID = realClientID()
+	d.Profile = trading.ProfileID(s.Config)
+	if d.Profile == "" {
+		s.Message = lang.T("Select a saved trading profile before saving a manual trade.")
+		return
+	}
+	if d.ID == "" {
+		s.Message = lang.T("Could not create a trade record ID.")
+		return
+	}
+	d.PnL, d.At = pnl, time.Now()
+	s.Journal.ManualTrades = append(s.Journal.ManualTrades, d)
+	if err := a.saveRealJournal(); err != nil {
+		s.Journal.ManualTrades = s.Journal.ManualTrades[:len(s.Journal.ManualTrades)-1]
+		s.Message = err.Error()
+		return
+	}
+	s.ManualDraft = realManualTrade{Symbol: d.Symbol, Side: d.Side, Fee: "0"}
+	s.Message = lang.T("Manual trade saved locally.")
+	s.Revision++
+}
+
+func (a *application) deleteManualRealTrade(id string) {
+	s := &a.realTrade
+	for i, trade := range s.Journal.ManualTrades {
+		if trade.ID != id { continue }
+		old := trade
+		s.Journal.ManualTrades = append(s.Journal.ManualTrades[:i], s.Journal.ManualTrades[i+1:]...)
+		if err := a.saveRealJournal(); err != nil {
+			s.Journal.ManualTrades = append(s.Journal.ManualTrades, realManualTrade{})
+			copy(s.Journal.ManualTrades[i+1:], s.Journal.ManualTrades[i:])
+			s.Journal.ManualTrades[i] = old
+			s.Message = err.Error()
+			return
+		}
+		s.Message = lang.T("Manual trade removed.")
+		s.Revision++
+		return
+	}
+}
+
 func (a *application) resumeRealTradingProtection() { a.loadRealJournal(); a.startRealGuardian() }
 
 func (a *application) startRealGuardian() {
@@ -1350,7 +1433,7 @@ func realProtectionAccepted(status string) bool {
 	return false
 }
 func validRealJournal(j realJournal) bool {
-	if len(j.Intents) > 1000 || len(j.Operations) > 1000 {
+	if len(j.Intents) > 1000 || len(j.Operations) > 1000 || len(j.ManualTrades) > 2000 {
 		return false
 	}
 	seen := map[string]bool{}
@@ -1374,6 +1457,15 @@ func validRealJournal(j realJournal) bool {
 			return false
 		}
 		if in.TP != "" && realDecimal(in.TP).Sign() <= 0 {
+			return false
+		}
+	}
+	for _, trade := range j.ManualTrades {
+		_, pnlOK := new(big.Rat).SetString(trade.PnL)
+		fee, feeOK := new(big.Rat).SetString(trade.Fee)
+		if trade.ID == "" || trade.Profile == "" || trade.Symbol == "" || (trade.Side != "long" && trade.Side != "short") ||
+			realDecimal(trade.Amount).Sign() <= 0 || realDecimal(trade.EntryPrice).Sign() <= 0 || realDecimal(trade.ExitPrice).Sign() <= 0 ||
+			!feeOK || fee.Sign() < 0 || trade.Notes != strings.TrimSpace(trade.Notes) || len(trade.Notes) > 500 || !pnlOK || trade.At.IsZero() {
 			return false
 		}
 	}

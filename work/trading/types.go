@@ -28,6 +28,7 @@ const (
 	CoinbaseInt   Exchange = "coinbaseint"   // Coinbase International Exchange (Deribit gateway), perpetuals only
 	KrakenFutures Exchange = "krakenfutures" // Kraken Derivatives (Futures), contracts only
 	Exness        Exchange = "exness"        // Exness Trader API 1.0.2: CFDs in lots, hedged positions
+	Toobit        Exchange = "toobit"        // Toobit USDT-M perpetual futures
 	Spot          Market   = "spot"
 	Perpetual     Market   = "perpetual"
 )
@@ -57,6 +58,8 @@ type Order struct {
 	StopLoss, TakeProfit                                                          string
 	Time                                                                          string // exchange timestamp (raw ms, or RFC3339), used for the trade history
 	AvgPrice                                                                      string // actual average fill price (avgPrice / avgPx / priceAvg), used for realized PnL
+	ContractMultiplier                                                           string // base-asset quantity represented by one contract, when the venue reports it
+	Fee, FeeAsset                                                                 string // net execution commission and its settlement asset, when reported
 	ReduceOnly                                                                    bool
 	Algo                                                                          bool
 }
@@ -217,7 +220,7 @@ func SupportedMarkets(ex Exchange) []Market {
 	switch ex {
 	case Coinbase, Kraken:
 		return []Market{Spot}
-	case CoinbaseInt, KrakenFutures, Exness:
+	case CoinbaseInt, KrakenFutures, Exness, Toobit:
 		return []Market{Perpetual}
 	case Hyperliquid:
 		return []Market{Spot, Perpetual}
@@ -278,14 +281,17 @@ func (c Config) Validate() error {
 	if c.Exchange == Exness {
 		return exnessCreds(c).Validate()
 	}
+	if c.Exchange == Toobit && c.Demo {
+		return errors.New("Toobit does not provide a public API testnet; use Paper mode for simulation")
+	}
 	if strings.TrimSpace(c.APIKey) == "" || strings.TrimSpace(c.Secret) == "" {
 		return errors.New("API key and secret are required")
 	}
 	// Binance and OKX/Bitget need a passphrase in addition to key/secret.
-	// Bybit/Gate/Kraken/Coinbase/CoinbaseInt/KrakenFutures use key+secret only.
+	// Bybit/Gate/Kraken/Coinbase/CoinbaseInt/KrakenFutures/Toobit use key+secret only.
 	// Hyperliquid is a wallet-signing DEX: APIKey carries the wallet address
 	// and Secret the private key; none of these uses a passphrase.
-	if c.Exchange != Binance && c.Exchange != Bybit && c.Exchange != Gate && c.Exchange != Hyperliquid && c.Exchange != Coinbase && c.Exchange != Kraken && c.Exchange != CoinbaseInt && c.Exchange != KrakenFutures && strings.TrimSpace(c.Passphrase) == "" {
+	if c.Exchange != Binance && c.Exchange != Bybit && c.Exchange != Gate && c.Exchange != Hyperliquid && c.Exchange != Coinbase && c.Exchange != Kraken && c.Exchange != CoinbaseInt && c.Exchange != KrakenFutures && c.Exchange != Toobit && strings.TrimSpace(c.Passphrase) == "" {
 		return errors.New("Passphrase is required")
 	}
 	if c.Exchange == Hyperliquid {
@@ -354,6 +360,10 @@ func (c *Client) validateSymbol(symbol string) error {
 	case Kraken:
 		if strings.ContainsAny(symbol, "-_") || len(symbol) < 6 {
 			return errors.New("Use a Kraken pair such as XBTUSD")
+		}
+	case Toobit:
+		if !strings.HasSuffix(symbol, "-SWAP-USDT") || strings.Count(symbol, "-") != 2 {
+			return errors.New("Use a Toobit USDT-M futures symbol such as BTC-SWAP-USDT")
 		}
 	case KrakenFutures:
 		// Kraken Derivatives futures symbols: PF_XBTUSD (linear) or PI_XBTUSD
@@ -462,6 +472,8 @@ func (c *Client) Place(ctx context.Context, r OrderRequest) (Order, error) {
 		return c.krakenFuturesPlace(ctx, r)
 	case Exness:
 		return c.exnessPlace(ctx, r)
+	case Toobit:
+		return c.toobitPlace(ctx, r)
 	default:
 		if c.cfg.AccountMode == "unified" {
 			return c.utaPlace(ctx, r)
@@ -549,6 +561,9 @@ func (c *Client) ProtectWithClientIDs(ctx context.Context, p Position, stopLoss,
 	if (p.Side == "long" && (stopLoss != "" && compare(stopLoss, p.MarkPrice) >= 0 || takeProfit != "" && compare(takeProfit, p.MarkPrice) <= 0)) || (p.Side == "short" && (stopLoss != "" && compare(stopLoss, p.MarkPrice) <= 0 || takeProfit != "" && compare(takeProfit, p.MarkPrice) >= 0)) {
 		return nil, errors.New("Stop loss and take profit must be on the correct side of the current mark price")
 	}
+	if c.cfg.Exchange == Toobit {
+		return c.toobitProtect(ctx, p, stopLoss, takeProfit)
+	}
 	var orders []Order
 	for _, v := range []struct{ price, kind, id string }{{stopLoss, "stop_loss", stopLossID}, {takeProfit, "take_profit", takeProfitID}} {
 		if v.price == "" {
@@ -581,6 +596,8 @@ func (c *Client) ProtectWithClientIDs(ctx context.Context, p Position, stopLoss,
 			o, e = c.coinbaseIntProtect(ctx, p, v.price, v.kind, id)
 		case KrakenFutures:
 			o, e = c.krakenFuturesProtect(ctx, p, v.price, v.kind, id)
+		case Toobit:
+			o, e = c.toobitProtectOne(ctx, p, v.price, v.kind, id)
 		default:
 			if c.cfg.AccountMode == "unified" {
 				o, e = c.utaProtect(ctx, p, v.price, v.kind, id)

@@ -339,6 +339,8 @@ func apiApplyLink(ex trading.Exchange) (string, string) {
 		return "Coinbase International", "https://international.coinbase.com/"
 	case trading.Exness:
 		return "Exness API 密钥与 Gateway 设置", "https://www.exness-api.com/authentication/api-key-and-host-setup"
+	case trading.Toobit:
+		return "Toobit API Management", "https://www.toobit.com/user/sub-api"
 	}
 	return "", ""
 }
@@ -407,6 +409,8 @@ func (a *application) selectTradingProfile(cfg trading.Config) {
 		s.Symbol = "PF_XBTUSD"
 	} else if cfg.Exchange == trading.Exness {
 		s.Symbol = "XAUUSD"
+	} else if cfg.Exchange == trading.Toobit {
+		s.Symbol = "BTC-SWAP-USDT"
 	} else if cfg.Exchange == trading.Hyperliquid && cfg.Market == trading.Spot {
 		// Hyperliquid's tradable spot book is USDC-quoted (PURR/USDC).
 		s.Symbol = "PURRUSDC"
@@ -610,6 +614,8 @@ func brokerName(e trading.Exchange) string {
 		return "Kraken Futures"
 	case trading.Exness:
 		return "Exness"
+	case trading.Toobit:
+		return "Toobit"
 	}
 	return string(e)
 }
@@ -932,7 +938,7 @@ func (a *application) tradingDialog(t *ui.Theme, k palette) {
 							{string(trading.Bitget), brokerName(trading.Bitget)}, {string(trading.Bybit), brokerName(trading.Bybit)},
 							{string(trading.Gate), brokerName(trading.Gate)}, {string(trading.Hyperliquid), brokerName(trading.Hyperliquid)},
 							{string(trading.Coinbase), brokerName(trading.Coinbase)}, {string(trading.Kraken), brokerName(trading.Kraken)},
-							{string(trading.Exness), brokerName(trading.Exness)},
+							{string(trading.Exness), brokerName(trading.Exness)}, {string(trading.Toobit), brokerName(trading.Toobit)},
 						}
 						activeExchange := string(s.Config.Exchange)
 						if isKrakenGroup(s.Config.Exchange) {
@@ -941,7 +947,7 @@ func (a *application) tradingDialog(t *ui.Theme, k palette) {
 							activeExchange = string(trading.Coinbase)
 						}
 						tradeSegments(t, k, "trade-exchange", exchanges, activeExchange, s.Busy, func(ex string) {
-							a.chooseTradingProfileByTab(trading.Exchange(ex), s.Config.Market, s.Config.Demo)
+							a.chooseTradingProfileByTab(trading.Exchange(ex), s.Config.Market, s.Config.Demo && trading.Exchange(ex) != trading.Toobit)
 						})
 						ui.Box().Style(mygostyle.Grow(1))
 						ui.Text(tradingAccountName(s.Config)).Style(mygostyle.FontSize(13), mygostyle.FontWeight(600), mygostyle.TextColor(t.Text), mygostyle.SingleLine(true), mygostyle.MinWidth(0))
@@ -1183,7 +1189,7 @@ func (a *application) tradeConfigView(t *ui.Theme, k palette) {
 			})
 			tradeField(t, "市场", func() {
 				markets := []tradeOption{{string(trading.Spot), lang.T("现货")}, {string(trading.Perpetual), lang.T("USDT 永续")}}
-				if s.Config.Exchange == trading.Exness {
+				if s.Config.Exchange == trading.Exness || s.Config.Exchange == trading.Toobit {
 					markets = []tradeOption{{string(trading.Perpetual), marketName(s.Config)}}
 				}
 				tradeSegments(t, k, "trade-market", markets, string(s.Config.Market), s.Busy, func(m string) {
@@ -1192,6 +1198,7 @@ func (a *application) tradeConfigView(t *ui.Theme, k palette) {
 			})
 			tradeField(t, "环境", func() {
 				envs := []tradeOption{{"demo", lang.T("模拟盘")}, {"live", lang.T("实盘")}}
+				if s.Config.Exchange == trading.Toobit { envs = []tradeOption{{"live", lang.T("实盘")}} }
 				cur := "live"
 				if s.Config.Demo {
 					cur = "demo"
@@ -1199,6 +1206,9 @@ func (a *application) tradeConfigView(t *ui.Theme, k palette) {
 				tradeSegments(t, k, "trade-env", envs, cur, s.Busy, func(env string) {
 					a.chooseTradingProfile(s.Config.Exchange, s.Config.Market, env == "demo")
 				})
+				if s.Config.Exchange == trading.Toobit {
+					ui.Text(lang.T("Toobit does not provide a public API testnet. This profile connects to live futures trading only." )).Style(mygostyle.FontSize(12), mygostyle.TextColor(t.TextMuted))
+				}
 			})
 			if s.Config.Exchange == trading.Bitget {
 				tradeField(t, "账户类型", func() {
@@ -1238,10 +1248,13 @@ func (a *application) tradeConfigView(t *ui.Theme, k palette) {
 			tradeField(t, secretLabel, func() {
 				a.tradeTextInput(k, "trade-secret", secretLabel, &s.Config.Secret, true, s.Busy).Style(mygostyle.Grow(1), mygostyle.MinWidth(0))
 			})
-			if s.Config.Exchange != trading.Binance && s.Config.Exchange != trading.Exness {
+			if s.Config.Exchange != trading.Binance && s.Config.Exchange != trading.Exness && s.Config.Exchange != trading.Toobit {
 				tradeField(t, "API Passphrase", func() {
 					a.tradeTextInput(k, "trade-passphrase", "API Passphrase", &s.Config.Passphrase, true, s.Busy).Style(mygostyle.Grow(1), mygostyle.MinWidth(0))
 				})
+			}
+			if s.Config.Exchange == trading.Toobit {
+				ui.Text(lang.T("Toobit API keys are read-only by default. Enable Read and Trade permissions only; do not enable withdrawals. IP allowlisting is recommended." )).Style(mygostyle.FontSize(11.5), mygostyle.TextColor(t.TextMuted), mygostyle.Padding(2, 0, 0, 108))
 			}
 			if label, url := apiApplyLink(s.Config.Exchange); url != "" {
 				ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Gap(5), mygostyle.Align(mygostyle.Center), mygostyle.Padding(4, 0, 0, 108)).Children(func() {
@@ -1313,6 +1326,8 @@ func tradeSymbolExample(cfg trading.Config) string {
 		example = "PF_XBTUSD"
 	case trading.Exness:
 		example = "XAUUSD"
+	case trading.Toobit:
+		example = "BTC-SWAP-USDT"
 	}
 	return example
 }
@@ -1322,7 +1337,9 @@ func tradeSymbolExample(cfg trading.Config) string {
 func (a *application) tradeSymbolInput(t *ui.Theme, k palette) {
 	s := &a.trading
 	example := "BTCUSDT"
-	if s.Config.Exchange == trading.OKX {
+	if s.Config.Exchange == trading.Toobit {
+		example = "BTC-SWAP-USDT"
+	} else if s.Config.Exchange == trading.OKX {
 		example = "BTC-USDT"
 		if s.Config.Market == trading.Perpetual {
 			example = "BTC-USDT-SWAP"
@@ -1822,7 +1839,8 @@ func (a *application) tradeOrderView(t *ui.Theme, k palette) {
 			})
 		})
 		exness := s.Config.Exchange == trading.Exness
-		if !exness {
+		toobit := s.Config.Exchange == trading.Toobit
+		if !exness && !toobit {
 			tradeField(t, "数量单位", func() {
 				units := []tradeOption{{"base", lang.T("按基础币数量")}, {"quote", lang.T("按计价币金额")}}
 				tradeSegments(t, k, "trade-unit", units, s.QuantityUnit, s.Busy, func(unit string) {
@@ -1836,6 +1854,8 @@ func (a *application) tradeOrderView(t *ui.Theme, k palette) {
 			hint := lang.F("基础币 %s，计价币 %s；永续会按交易所规则自动换算，无需输入张数。", trading.BaseSymbol(s.Symbol), tradeQuoteCurrency(s.Symbol))
 			if exness {
 				hint = lang.T("Exness 按手数（lots）下单，须符合品种的最小手数和手数步长。")
+			} else if toobit {
+				hint = lang.T("Toobit quantity is entered in contracts, not base-coin units. Use the contract specifications shown by Toobit.")
 			}
 			ui.Text(hint).Style(mygostyle.FontSize(12), mygostyle.TextColor(t.TextMuted), mygostyle.Grow(1), mygostyle.MinWidth(0))
 		})

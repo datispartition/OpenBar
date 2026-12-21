@@ -157,6 +157,8 @@ func NewClient(cfg Config, h *http.Client) (*Client, error) {
 	case CoinbaseInt:
 		// Coinbase International Exchange uses a Deribit gateway at drb.coinbase.com.
 		host = "https://drb.coinbase.com/api/v2"
+	case Toobit:
+		host = "https://api.toobit.com"
 	case KrakenFutures:
 		host = "https://futures.kraken.com/derivatives/api"
 		if cfg.Demo {
@@ -226,6 +228,13 @@ func (c *Client) request(ctx context.Context, method, path string, q url.Values,
 		stamp := c.now().UTC()
 		headers := http.Header{}
 		headers.Set("Content-Type", "application/json")
+		if c.cfg.Exchange == Toobit {
+			q.Set("timestamp", strconv.FormatInt(stamp.UnixMilli(), 10))
+			q.Set("recvWindow", "5000")
+			signPayload := q.Encode() + string(raw)
+			q.Set("signature", hex.EncodeToString(mac(c.cfg.Secret, signPayload)))
+			headers.Set("X-BB-APIKEY", c.cfg.APIKey)
+		}
 		if c.cfg.Exchange == Binance {
 			c.syncVenueClock(ctx, false)
 			q.Set("timestamp", strconv.FormatInt(stamp.UnixMilli()+c.clockOffset.Load(), 10))
@@ -345,6 +354,7 @@ func (c *Client) request(ctx context.Context, method, path string, q url.Values,
 				return nil, errors.New("Invalid exchange response shape")
 			}
 		}
+		if c.cfg.Exchange == Toobit { if _, ok := result.([]any); ok { return result, nil } }
 		m, _ := result.(map[string]any)
 		code := str(m, "code")
 		failed := resp.StatusCode < 200 || resp.StatusCode >= 300
@@ -359,6 +369,8 @@ func (c *Client) request(ctx context.Context, method, path string, q url.Values,
 				code = rc
 				failed = true
 			}
+		case Toobit:
+			failed = failed || (code != "" && code != "200")
 		case Gate:
 			// Gate errors carry a label/message instead of a numeric code.
 			if !failed {
@@ -395,7 +407,7 @@ func (c *Client) request(ctx context.Context, method, path string, q url.Values,
 			}
 			return nil, &APIError{Exchange: c.cfg.Exchange, Code: c.redact(code), Message: c.redact(msg)}
 		}
-		if c.cfg.Exchange == Binance {
+		if c.cfg.Exchange == Binance || c.cfg.Exchange == Toobit {
 			return result, nil
 		}
 		if c.cfg.Exchange == Gate {
@@ -404,6 +416,10 @@ func (c *Client) request(ctx context.Context, method, path string, q url.Values,
 		data := m["data"]
 		if c.cfg.Exchange == Bybit {
 			data = m["result"]
+		}
+		if c.cfg.Exchange == Toobit {
+			data = m["data"]
+			if data == nil { data = m["result"] }
 		}
 		if data == nil {
 			if c.cfg.Exchange == Bitget && method == "POST" && strings.HasPrefix(path, "/api/v3/trade/cancel-strategy-order") {
@@ -624,6 +640,8 @@ func (c *Client) Balances(ctx context.Context) ([]Balance, error) {
 		return c.krakenFuturesBalances(ctx)
 	case Exness:
 		return c.exnessBalances(ctx)
+	case Toobit:
+		return c.toobitBalances(ctx)
 	default:
 		if c.cfg.AccountMode == "unified" {
 			return c.utaBalances(ctx)
@@ -659,6 +677,8 @@ func (c *Client) Orders(ctx context.Context, symbol string, history bool) ([]Ord
 		return c.krakenFuturesOrders(ctx, symbol, history)
 	case Exness:
 		return c.exnessOrders(ctx, symbol, history)
+	case Toobit:
+		return c.toobitOrders(ctx, symbol, history)
 	default:
 		if c.cfg.AccountMode == "unified" {
 			return c.utaOrders(ctx, symbol, history)
@@ -696,6 +716,8 @@ func (c *Client) Positions(ctx context.Context, symbol string) ([]Position, erro
 		return c.krakenFuturesPositions(ctx, symbol)
 	case Exness:
 		return c.exnessPositions(ctx, symbol)
+	case Toobit:
+		return c.toobitPositions(ctx, symbol)
 	default:
 		if c.cfg.AccountMode == "unified" {
 			return c.utaPositions(ctx, symbol)
@@ -734,6 +756,8 @@ func (c *Client) Cancel(ctx context.Context, o Order) error {
 		return c.krakenFuturesCancel(ctx, o)
 	case Exness:
 		return c.exnessCancel(ctx, o)
+	case Toobit:
+		return c.toobitCancel(ctx, o)
 	default:
 		if c.cfg.AccountMode == "unified" {
 			return c.utaCancel(ctx, o)
