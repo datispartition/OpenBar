@@ -50,6 +50,8 @@ func (c *Client) AccountLeverages(ctx context.Context, symbol string) ([]Leverag
 		return c.krakenFuturesLeverages(ctx, symbol)
 	case Exness:
 		return c.exnessLeverages(ctx, symbol)
+	case Toobit:
+		return c.toobitLeverages(ctx, symbol)
 	default:
 		if c.cfg.AccountMode == "unified" {
 			return c.utaLeverages(ctx, symbol)
@@ -202,4 +204,23 @@ func (c *Client) utaLeverages(ctx context.Context, symbol string) ([]LeverageSet
 		return nil, e
 	}
 	return parseUTALeverage(v, symbol)
+}
+
+func (c *Client) toobitLeverages(ctx context.Context, symbol string) ([]LeverageSetting, error) {
+	q := values()
+	if symbol != "" { q.Set("symbol", symbol) }
+	v, err := c.request(ctx, "GET", "/api/v1/futures/accountLeverage", q, nil, "")
+	if err != nil { return nil, err }
+	rs, err := queryRows(v)
+	if err != nil { return nil, err }
+	var out []LeverageSetting
+	for _, row := range rs {
+		sym := firstText(row, "symbolId", "symbol")
+		if sym == "" || symbol != "" && sym != symbol { continue }
+		mode := strings.ToLower(str(row, "marginType"))
+		if mode == "crossed" { mode = "cross" }
+		if mode != "cross" && mode != "isolated" { mode = "" }
+		out = appendLeverage(out, sym, mode, "net", str(row, "leverage"))
+	}
+	return out, nil
 }
