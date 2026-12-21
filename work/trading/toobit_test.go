@@ -3,6 +3,10 @@ package trading
 import (
 	"strings"
 	"testing"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"encoding/hex"
 )
 
 func TestToobitProfileIsUSDTPerpetualOnly(t *testing.T) {
@@ -57,4 +61,53 @@ func TestToobitOrderMapping(t *testing.T) {
 	if o.ID != "123" || o.Side != "sell" || o.PositionSide != "short" || o.Amount != "3" || o.Filled != "2" || o.Status != "partially_filled" {
 		t.Fatalf("unexpected Toobit order mapping: %+v", o)
 	}
+}
+
+func TestToobitRequestSignatureAndAPIKeyHeader(t *testing.T) {
+	const secret = "test-secret"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("X-BB-APIKEY"); got != "test-key" {
+			t.Errorf("X-BB-APIKEY = %q", got)
+		}
+		q := r.URL.Query()
+		sig := q.Get("signature")
+		q.Del("signature")
+		want := hex.EncodeToString(mac(secret, q.Encode()))
+		if sig != want { t.Errorf("signature = %q, want %q", sig, want) }
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"code":200,"msg":"success","data":[]}`))
+	}))
+	defer server.Close()
+	c := &Client{
+		cfg: Config{Exchange: Toobit, Market: Perpetual, APIKey: "test-key", Secret: secret},
+		http: server.Client(), host: server.URL,
+		now: func() time.Time { return time.UnixMilli(1760000000000) },
+	}
+	v, err := c.request(context.Background(), "GET", "/api/v1/futures/balance", values("category", "USDT"), nil, "")
+	if err != nil { t.Fatal(err) }
+	if obj(v)["code"] == nil { t.Fatalf("unexpected response: %#v", v) }
+}
+
+func TestToobitOrderRequestSignatureIncludesBody(t *testing.T) {
+	const secret = "test-secret"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body := make([]byte, r.ContentLength)
+		_, _ = r.Body.Read(body)
+		q := r.URL.Query()
+		sig := q.Get("signature")
+		q.Del("signature")
+		want := hex.EncodeToString(mac(secret, q.Encode()+string(body)))
+		if sig != want { t.Errorf("signature = %q, want %q", sig, want) }
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"code":200,"msg":"success"}`))
+	}))
+	defer server.Close()
+	c := &Client{
+		cfg: Config{Exchange: Toobit, Market: Perpetual, APIKey: "test-key", Secret: secret},
+		http: server.Client(), host: server.URL,
+		now: func() time.Time { return time.UnixMilli(1760000000000) },
+	}
+	_, err := c.request(context.Background(), "POST", "/api/v1/test", values("symbol", "BTC-SWAP-USDT"), map[string]any{"side":"BUY_OPEN"}, "ob123")
+	if err != nil { t.Fatal(err) }
+	_ = url.Values{}
 }
