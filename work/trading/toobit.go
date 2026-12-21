@@ -160,11 +160,18 @@ func (c *Client) toobitTrades(ctx context.Context, symbol string) ([]Order, erro
 		}
 		qty, price := str(r, "qty"), str(r, "price")
 		if str(r, "id") == "" || !positive(qty) || !positive(price) { continue }
+		commission := str(r, "commission")
+		if commission == "" { commission = "0" }
+		rebate := str(r, "makerRebate")
+		if rebate == "" { rebate = "0" }
+		netFee, feeErr := subtractDecimal(commission, rebate)
+		if feeErr != nil { netFee = commission }
 		out = append(out, Order{
 			ID: str(r, "id"), ClientID: str(r, "orderId"), Symbol: str(r, "symbol"),
 			Side: outSide, PositionSide: posSide, Type: strings.ToLower(str(r, "type")),
 			Amount: qty, Filled: qty, Price: price, AvgPrice: price,
 			Status: "filled", Time: str(r, "time"), ContractMultiplier: multiplier,
+			Fee: netFee, FeeAsset: str(r, "commissionAsset"),
 			ReduceOnly: strings.HasSuffix(side, "_CLOSE"),
 		})
 	}
