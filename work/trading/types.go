@@ -541,6 +541,9 @@ func (c *Client) ProtectWithClientIDs(ctx context.Context, p Position, stopLoss,
 	if c.cfg.Exchange == Exness { // one sltp order per position
 		return c.exnessProtect(ctx, p, stopLoss, takeProfit)
 	}
+	if c.cfg.Exchange == Toobit {
+		return c.toobitProtect(ctx, p, stopLoss, takeProfit)
+	}
 	if stopLoss == "" && takeProfit == "" {
 		return nil, errors.New("Enter a stop loss or take profit")
 	}
