@@ -1253,6 +1253,9 @@ func (a *application) tradeConfigView(t *ui.Theme, k palette) {
 					a.tradeTextInput(k, "trade-passphrase", "API Passphrase", &s.Config.Passphrase, true, s.Busy).Style(mygostyle.Grow(1), mygostyle.MinWidth(0))
 				})
 			}
+			if s.Config.Exchange == trading.Toobit {
+				ui.Text(lang.T("Toobit API keys are read-only by default. Enable Read and Trade permissions only; do not enable withdrawals. IP allowlisting is recommended." )).Style(mygostyle.FontSize(11.5), mygostyle.TextColor(t.TextMuted), mygostyle.Padding(2, 0, 0, 108))
+			}
 			if label, url := apiApplyLink(s.Config.Exchange); url != "" {
 				ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Gap(5), mygostyle.Align(mygostyle.Center), mygostyle.Padding(4, 0, 0, 108)).Children(func() {
 					ui.Text(lang.T("还没有 API Key？")).Style(mygostyle.FontSize(12), mygostyle.TextColor(t.TextMuted))
