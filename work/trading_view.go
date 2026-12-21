@@ -1206,6 +1206,9 @@ func (a *application) tradeConfigView(t *ui.Theme, k palette) {
 				tradeSegments(t, k, "trade-env", envs, cur, s.Busy, func(env string) {
 					a.chooseTradingProfile(s.Config.Exchange, s.Config.Market, env == "demo")
 				})
+				if s.Config.Exchange == trading.Toobit {
+					ui.Text(lang.T("Toobit does not provide a public API testnet. This profile connects to live futures trading only." )).Style(mygostyle.FontSize(12), mygostyle.TextColor(t.TextMuted))
+				}
 			})
 			if s.Config.Exchange == trading.Bitget {
 				tradeField(t, "账户类型", func() {
