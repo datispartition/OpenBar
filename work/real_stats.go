@@ -31,7 +31,7 @@ type realStats struct {
 	PnLByOrder                               map[string]float64
 }
 
-type realLot struct{ price, qty float64 }
+type realLot struct{ price, qty, fee float64 }
 
 func realNumber(s string) float64 {
 	v, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
@@ -97,6 +97,7 @@ func computeRealStats(ex trading.Exchange, orders []trading.Order, balance, unre
 	}
 	closeLots := func(lots *[]realLot, o trading.Order, qty, price float64, long bool) {
 		remaining := qty
+		closeFee := realNumber(o.Fee)
 		for remaining > 1e-12 && len(*lots) > 0 {
 			lot := &(*lots)[0]
 			take := math.Min(lot.qty, remaining)
@@ -104,7 +105,12 @@ func computeRealStats(ex trading.Exchange, orders []trading.Order, balance, unre
 			if !long {
 				delta = -delta
 			}
-			pnl := delta * take
+			grossPnL := delta * take
+			entryFee := 0.0
+			if lot.qty > 0 { entryFee = lot.fee * (take / lot.qty) }
+			fillFee := 0.0
+			if qty > 0 { fillFee = closeFee * (take / qty) }
+			pnl := grossPnL - entryFee - fillFee
 			side := "long"
 			if !long {
 				side = "short"
@@ -118,6 +124,7 @@ func computeRealStats(ex trading.Exchange, orders []trading.Order, balance, unre
 				CloseTime: trading.OrderTimeValue(o.Time),
 			})
 			lot.qty -= take
+			lot.fee -= entryFee
 			remaining -= take
 			if lot.qty <= 1e-12 {
 				*lots = (*lots)[1:]
@@ -163,9 +170,9 @@ func computeRealStats(ex trading.Exchange, orders []trading.Order, balance, unre
 			long := ps == "long"
 			if long == (o.Side == "buy") { // opening: long+buy or short+sell
 				if long {
-					b.longs = append(b.longs, realLot{price: price, qty: qty})
+					b.longs = append(b.longs, realLot{price: price, qty: qty, fee: realNumber(o.Fee)})
 				} else {
-					b.shorts = append(b.shorts, realLot{price: price, qty: qty})
+					b.shorts = append(b.shorts, realLot{price: price, qty: qty, fee: realNumber(o.Fee)})
 				}
 			} else if long {
 				closeLots(&b.longs, o, qty, price, true)
@@ -180,7 +187,7 @@ func computeRealStats(ex trading.Exchange, orders []trading.Order, balance, unre
 					closeLots(&b.nets, o, cover, price, false)
 				}
 				if rest := qty - cover; rest > 0 {
-					b.nets = append(b.nets, realLot{price: price, qty: rest})
+					b.nets = append(b.nets, realLot{price: price, qty: rest, fee: realNumber(o.Fee) * (rest / qty)})
 				}
 				b.netPos += qty
 			} else if o.Side == "sell" {
