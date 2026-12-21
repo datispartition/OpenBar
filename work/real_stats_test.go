@@ -141,7 +141,7 @@ func TestComputeRealStatsToobitContractMultiplier(t *testing.T) {
 	// 100 contracts × 0.1 SOL = 10 SOL; gross +100 USDT less 3 USDT fees = +97.
 	st := computeRealStats(trading.Toobit, orders, 1100, 0)
 	if math.Abs(st.RealizedPnL-97) > 1e-9 {
-		t.Fatalf("Toobit realized PnL = %v, want 97 net of fees"
+		t.Fatalf("Toobit realized PnL = %v, want 97 net of fees", st.RealizedPnL)
 	}
 	if len(st.Closed) != 1 || math.Abs(st.Closed[0].Qty-10) > 1e-9 {
 		t.Fatalf("Toobit closed trades = %+v, want 10 SOL", st.Closed)
