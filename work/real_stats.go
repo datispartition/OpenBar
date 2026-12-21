@@ -176,7 +176,7 @@ func computeRealStats(ex trading.Exchange, orders []trading.Order, balance, unre
 				if long {
 					b.longs = append(b.longs, realLot{price: price, qty: qty, fee: feeForOrder(o)})
 				} else {
-					b.shorts = append(b.shorts, realLot{price: price, qty: qty, fee: realNumber(o.Fee)})
+					b.shorts = append(b.shorts, realLot{price: price, qty: qty, fee: feeForOrder(o)})
 				}
 			} else if long {
 				closeLots(&b.longs, o, qty, price, true)
