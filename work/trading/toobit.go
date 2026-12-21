@@ -1,0 +1,181 @@
+package trading
+
+import (
+	"context"
+	"errors"
+	"strings"
+)
+
+// Toobit uses contract-count quantities and the native symbol form
+// BTC-SWAP-USDT. This adapter intentionally supports USDT-M perpetuals only.
+
+func toobitSide(side, positionSide string, reduceOnly bool) string {
+	ps := strings.ToUpper(positionSide)
+	if ps == "" || ps == "NET" {
+		if reduceOnly {
+			if side == "buy" { ps = "SHORT" } else { ps = "LONG" }
+		} else if side == "buy" { ps = "LONG" } else { ps = "SHORT" }
+	}
+	if side == "buy" && ps == "LONG" { return "BUY_OPEN" }
+	if side == "sell" && ps == "SHORT" { return "SELL_OPEN" }
+	if side == "buy" && ps == "SHORT" { return "BUY_CLOSE" }
+	return "SELL_CLOSE"
+}
+
+func toobitOrder(r map[string]any) Order {
+	side := strings.ToUpper(str(r, "side"))
+	outSide, posSide := "buy", "long"
+	switch side {
+	case "SELL_OPEN":
+		outSide, posSide = "sell", "short"
+	case "BUY_CLOSE":
+		outSide, posSide = "buy", "short"
+	case "SELL_CLOSE":
+		outSide, posSide = "sell", "long"
+	}
+	typ := strings.ToLower(str(r, "type"))
+	if typ == "stop_profit_loss" { typ = "stop" }
+	if typ == "limit" && strings.EqualFold(str(r, "priceType"), "market") { typ = "market" }
+	status := strings.ToLower(str(r, "status"))
+	switch status {
+	case "partially_filled": status = "partially_filled"
+	case "filled", "order_filled": status = "filled"
+	case "canceled", "order_canceled": status = "canceled"
+	case "rejected", "order_rejected", "order_failed": status = "rejected"
+	case "new", "order_new", "pending_new": status = "new"
+	}
+	o := Order{
+		ID: str(r, "orderId"), ClientID: str(r, "clientOrderId"),
+		Symbol: str(r, "symbol"), Side: outSide, Type: typ,
+		Amount: firstText(r, "origQty", "quantity"),
+		Price: str(r, "price"), Filled: firstText(r, "executedQty", "executeQty"),
+		AvgPrice: str(r, "avgPrice"), Status: status,
+		TriggerPrice: firstText(r, "stopPrice"),
+		Time: firstText(r, "time", "updateTime"),
+		PositionSide: posSide,
+		Algo: strings.EqualFold(str(r, "type"), "STOP") || strings.EqualFold(str(r, "type"), "STOP_PROFIT_LOSS"),
+		ReduceOnly: strings.HasSuffix(side, "_CLOSE"),
+	}
+	if o.Filled == "" { o.Filled = "0" }
+	if strings.EqualFold(str(r, "type"), "STOP_PROFIT_LOSS") {
+		switch str(r, "orderType") {
+		case "STOP_LONG_PROFIT": o.Type = "take_profit"
+		case "STOP_LONG_LOSS": o.Type = "stop_loss"
+		case "STOP_SHORT_PROFIT": o.Type = "take_profit"
+		case "STOP_SHORT_LOSS": o.Type = "stop_loss"
+		}
+	}
+	if o.Algo { setExitTrigger(&o) }
+	return o
+}
+
+func (c *Client) toobitBalances(ctx context.Context) ([]Balance, error) {
+	v, err := c.request(ctx, "GET", "/api/v1/futures/balance", values(), nil, "")
+	if err != nil { return nil, err }
+	rs, err := queryRows(v)
+	if err != nil { return nil, err }
+	out := make([]Balance, 0, len(rs))
+	for _, r := range rs {
+		b := Balance{Asset: firstText(r, "coin", "asset"), Total: str(r, "balance"), Free: str(r, "availableBalance")}
+		if b.Asset == "" || !number(b.Total) || !number(b.Free) { return nil, errors.New("Invalid Toobit futures balance row") }
+		b.Locked, _ = subtractDecimal(b.Total, b.Free)
+		out = append(out, b)
+	}
+	return out, nil
+}
+
+func (c *Client) toobitPositions(ctx context.Context, symbol string) ([]Position, error) {
+	q := values()
+	if symbol != "" { q.Set("symbol", symbol) }
+	v, err := c.request(ctx, "GET", "/api/v1/futures/positions", q, nil, "")
+	if err != nil { return nil, err }
+	rs, err := queryRows(v)
+	if err != nil { return nil, err }
+	out := make([]Position, 0, len(rs))
+	for _, r := range rs {
+		amount := str(r, "position")
+		if !positive(amount) { continue }
+		side := strings.ToLower(str(r, "side"))
+		margin := strings.ToLower(str(r, "marginType"))
+		if margin == "crossed" { margin = "cross" }
+		if margin != "cross" && margin != "isolated" { margin = "cross" }
+		out = append(out, Position{
+			Symbol: str(r, "symbol"), Side: side, Amount: amount,
+			EntryPrice: str(r, "avgPrice"), MarkPrice: firstText(r, "markPrice", "lastPrice"),
+			UnrealizedPnL: str(r, "unrealizedPnL"), MarginMode: margin,
+			PositionSide: side, Leverage: str(r, "leverage"), LiquidationPrice: str(r, "flp"),
+		})
+	}
+	return out, nil
+}
+
+func (c *Client) toobitOrders(ctx context.Context, symbol string, history bool) ([]Order, error) {
+	path := "/api/v1/futures/openOrders"
+	if history { path = "/api/v1/futures/historyOrders" }
+	q := values("limit", "1000")
+	if symbol != "" { q.Set("symbol", symbol) }
+	v, err := c.request(ctx, "GET", path, q, nil, "")
+	if err != nil { return nil, err }
+	rs, err := queryRows(v)
+	if err != nil { return nil, err }
+	out := make([]Order, 0, len(rs))
+	for _, r := range rs {
+		if str(r, "orderId") == "" { continue }
+		out = append(out, toobitOrder(r))
+	}
+	return out, nil
+}
+
+func (c *Client) toobitPlace(ctx context.Context, r OrderRequest) (Order, error) {
+	side := toobitSide(r.Side, r.PositionSide, r.ReduceOnly)
+	q := values(
+		"symbol", r.Symbol, "side", side, "type", "LIMIT",
+		"quantity", r.Amount, "newClientOrderId", r.ClientID,
+		"priceType", "INPUT", "timeInForce", "GTC",
+	)
+	if r.Type == "market" {
+		q.Set("priceType", "MARKET")
+	} else {
+		q.Set("price", r.Price)
+	}
+	v, err := c.request(ctx, "POST", "/api/v1/futures/order", q, nil, r.ClientID)
+	if err != nil { return Order{}, err }
+	ack, err := c.acknowledged(v, "orderId", "clientOrderId", r.ClientID, true)
+	if err != nil { return Order{}, err }
+	return completeOrder(Order{ID: str(ack, "orderId"), ClientID: r.ClientID}, r), nil
+}
+
+func (c *Client) toobitCancel(ctx context.Context, o Order) error {
+	if o.ID == "" { return errors.New("Toobit cancellation requires an exchange order ID") }
+	_, err := c.request(ctx, "DELETE", "/api/v1/futures/cancelOrderByIds", values("ids", o.ID), nil, o.ClientID)
+	return err
+}
+
+func (c *Client) toobitProtect(ctx context.Context, p Position, stopLoss, takeProfit string) ([]Order, error) {
+	if stopLoss == "" && takeProfit == "" { return nil, errors.New("Enter a stop loss or take profit") }
+	q := values("symbol", p.Symbol, "side", strings.ToUpper(p.Side))
+	if stopLoss != "" { q.Set("stopLoss", stopLoss) }
+	if takeProfit != "" { q.Set("takeProfit", takeProfit) }
+	v, err := c.request(ctx, "POST", "/api/v1/futures/position/trading-stop", q, nil, "")
+	if err != nil { return nil, err }
+	_ = v // The endpoint confirms the position-level stop settings, not order IDs.
+	var out []Order
+	if stopLoss != "" {
+		o := Order{Symbol:p.Symbol, Side:closeSide(p), Type:"stop_loss", TriggerPrice:stopLoss, StopLoss:stopLoss, Algo:true, ReduceOnly:true}
+		setExitTrigger(&o); out = append(out, o)
+	}
+	if takeProfit != "" {
+		o := Order{Symbol:p.Symbol, Side:closeSide(p), Type:"take_profit", TriggerPrice:takeProfit, TakeProfit:takeProfit, Algo:true, ReduceOnly:true}
+		setExitTrigger(&o); out = append(out, o)
+	}
+	return out, nil
+}
+
+func (c *Client) toobitProtectOne(ctx context.Context, p Position, price, kind, id string) (Order, error) {
+	var sl, tp string
+	if kind == "stop_loss" { sl = price } else { tp = price }
+	orders, err := c.toobitProtect(ctx, p, sl, tp)
+	if err != nil { return Order{}, err }
+	if len(orders) == 0 { return Order{}, errors.New("Toobit did not confirm the protection setting") }
+	return orders[0], nil
+}
