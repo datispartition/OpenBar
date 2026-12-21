@@ -177,7 +177,7 @@ func toobitMultiple(value, step string) bool {
 	return ratio.Denom().Cmp(big.NewInt(1)) == 0
 }
 
-func toobitValidateQuantity(spec toobitContractSpec, quantity string) error {
+func toobitValidateQuantity(spec toobitContractSpec, quantity string, reduceOnly bool) error {
 	qty, ok := new(big.Rat).SetString(quantity)
 	multiplier, okM := new(big.Rat).SetString(spec.ContractMultiplier)
 	if !ok || !okM || qty.Sign() <= 0 || multiplier.Sign() <= 0 {
@@ -194,13 +194,15 @@ func toobitValidateQuantity(spec toobitContractSpec, quantity string) error {
 		return errors.New("Toobit contract quantity rules are unavailable")
 	}
 	underlying := new(big.Rat).Mul(qty, multiplier)
-	minQty, _ := new(big.Rat).SetString(lot.MinQty)
-	if underlying.Cmp(minQty) < 0 {
-		return errors.New("Order quantity is below Toobit's minimum contract size")
-	}
-	if positive(lot.MaxQty) {
-		maxQty, _ := new(big.Rat).SetString(lot.MaxQty)
-		if underlying.Cmp(maxQty) > 0 { return errors.New("Order quantity exceeds Toobit's maximum contract size") }
+	if !reduceOnly {
+		minQty, _ := new(big.Rat).SetString(lot.MinQty)
+		if underlying.Cmp(minQty) < 0 {
+			return errors.New("Order quantity is below Toobit's minimum contract size")
+		}
+		if positive(lot.MaxQty) {
+			maxQty, _ := new(big.Rat).SetString(lot.MaxQty)
+			if underlying.Cmp(maxQty) > 0 { return errors.New("Order quantity exceeds Toobit's maximum contract size") }
+		}
 	}
 	step, _ := new(big.Rat).SetString(lot.StepSize)
 	if new(big.Rat).Quo(underlying, step).Denom().Cmp(big.NewInt(1)) != 0 {
@@ -240,7 +242,7 @@ func (c *Client) toobitValidateOrder(ctx context.Context, r OrderRequest) error 
 	default:
 		return fmt.Errorf("Toobit contract is not tradable (status: %s)", spec.Status)
 	}
-	if err := toobitValidateQuantity(spec, r.Amount); err != nil { return err }
+	if err := toobitValidateQuantity(spec, r.Amount, r.ReduceOnly); err != nil { return err }
 	if r.Type == "limit" {
 		if err := toobitValidatePrice(spec, r.Price); err != nil { return err }
 	}
