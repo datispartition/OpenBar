@@ -1333,8 +1333,6 @@ func (a *application) tradeSymbolInput(t *ui.Theme, k palette) {
 	example := "BTCUSDT"
 	if s.Config.Exchange == trading.Toobit {
 		example = "BTC-SWAP-USDT"
-	} else if s.Config.Exchange == trading.Toobit {
-		example = "BTC-SWAP-USDT"
 	} else if s.Config.Exchange == trading.OKX {
 		example = "BTC-USDT"
 		if s.Config.Market == trading.Perpetual {
