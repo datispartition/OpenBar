@@ -308,8 +308,20 @@ func (c *Client) toobitOrders(ctx context.Context, symbol string, history bool) 
 	return out, nil
 }
 
+func (c *Client) toobitEnsureMarginMode(ctx context.Context, symbol, mode string) error {
+	mode = strings.ToLower(strings.TrimSpace(mode))
+	if mode == "" { return nil }
+	if mode != "cross" && mode != "isolated" { return errors.New("Toobit margin mode must be cross or isolated") }
+	settings, err := c.toobitLeverages(ctx, symbol)
+	if err != nil { return err }
+	if len(settings) > 0 && strings.EqualFold(settings[0].MarginMode, mode) { return nil }
+	_, err = c.request(ctx, "POST", "/api/v1/futures/marginType", values("symbol", symbol, "marginType", strings.ToUpper(mode)), nil, "")
+	return err
+}
+
 func (c *Client) toobitPlace(ctx context.Context, r OrderRequest) (Order, error) {
 	if err := c.toobitValidateOrder(ctx, r); err != nil { return Order{}, err }
+	if err := c.toobitEnsureMarginMode(ctx, r.Symbol, r.MarginMode); err != nil { return Order{}, err }
 	side := toobitSide(r.Side, r.PositionSide, r.ReduceOnly)
 	q := values(
 		"symbol", r.Symbol, "side", side, "type", "LIMIT",
