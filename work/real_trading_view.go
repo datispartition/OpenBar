@@ -1365,7 +1365,9 @@ func (a *application) buildRealTradingDialog(t *ui.Theme, k palette) {
 											}
 										}
 										ui.Text(o.Symbol+" · "+typeText).Style(mygostyle.FontSize(11.5), mygostyle.FontFeatures("tnum"), mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.SingleLine(true))
-										ui.Text(o.Filled+"/"+o.Amount).Style(mygostyle.FontSize(11.5), mygostyle.FontFeatures("tnum"), mygostyle.Width(120), mygostyle.NoShrink(true), mygostyle.TextAlign(mygostyle.End), mygostyle.SingleLine(true))
+										qtyText := o.Filled+"/"+o.Amount
+										if o.ContractMultiplier != "" { qtyText += " ctr" }
+										ui.Text(qtyText).Style(mygostyle.FontSize(11.5), mygostyle.FontFeatures("tnum"), mygostyle.Width(120), mygostyle.NoShrink(true), mygostyle.TextAlign(mygostyle.End), mygostyle.SingleLine(true))
 										price := o.Price
 										if price == "" || price == "0" {
 											price = o.TriggerPrice
