@@ -108,6 +108,9 @@ func (c *Client) ReplaceProtection(ctx context.Context, p Position, old []Order,
 	if c.cfg.Exchange == Exness { // the position's sltp order changes in place
 		return c.exnessProtect(ctx, p, stopLoss, takeProfit)
 	}
+	if c.cfg.Exchange == Toobit { // Toobit trading-stop updates position-level TP/SL in place.
+		return c.Protect(ctx, p, stopLoss, takeProfit)
+	}
 	for _, o := range old {
 		if !o.Algo || !isProtectionType(o.Type) || o.Symbol != p.Symbol || o.ID == "" && o.ClientID == "" {
 			return nil, errors.New("Only selected protective orders for this position may be replaced")
