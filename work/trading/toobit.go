@@ -45,9 +45,10 @@ func toobitOrder(r map[string]any) Order {
 	if typ == "limit" && strings.EqualFold(str(r, "priceType"), "market") { typ = "market" }
 	status := strings.ToLower(str(r, "status"))
 	switch status {
-	case "partially_filled": status = "partially_filled"
+	case "partially_filled", "order_partially_filled": status = "partially_filled"
 	case "filled", "order_filled": status = "filled"
 	case "canceled", "order_canceled": status = "canceled"
+	case "expired", "order_expired": status = "expired"
 	case "rejected", "order_rejected", "order_failed": status = "rejected"
 	case "new", "order_new", "pending_new": status = "new"
 	}
