@@ -947,7 +947,7 @@ func (a *application) tradingDialog(t *ui.Theme, k palette) {
 							activeExchange = string(trading.Coinbase)
 						}
 						tradeSegments(t, k, "trade-exchange", exchanges, activeExchange, s.Busy, func(ex string) {
-							a.chooseTradingProfileByTab(trading.Exchange(ex), s.Config.Market, s.Config.Demo)
+							a.chooseTradingProfileByTab(trading.Exchange(ex), s.Config.Market, s.Config.Demo && trading.Exchange(ex) != trading.Toobit)
 						})
 						ui.Box().Style(mygostyle.Grow(1))
 						ui.Text(tradingAccountName(s.Config)).Style(mygostyle.FontSize(13), mygostyle.FontWeight(600), mygostyle.TextColor(t.Text), mygostyle.SingleLine(true), mygostyle.MinWidth(0))
@@ -1189,7 +1189,7 @@ func (a *application) tradeConfigView(t *ui.Theme, k palette) {
 			})
 			tradeField(t, "市场", func() {
 				markets := []tradeOption{{string(trading.Spot), lang.T("现货")}, {string(trading.Perpetual), lang.T("USDT 永续")}}
-				if s.Config.Exchange == trading.Exness {
+				if s.Config.Exchange == trading.Exness || s.Config.Exchange == trading.Toobit {
 					markets = []tradeOption{{string(trading.Perpetual), marketName(s.Config)}}
 				}
 				tradeSegments(t, k, "trade-market", markets, string(s.Config.Market), s.Busy, func(m string) {
