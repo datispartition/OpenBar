@@ -5,8 +5,10 @@ import (
 	"testing"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"encoding/hex"
+	"context"
+	"time"
+	"io"
 )
 
 func TestToobitProfileIsUSDTPerpetualOnly(t *testing.T) {
@@ -91,8 +93,7 @@ func TestToobitRequestSignatureAndAPIKeyHeader(t *testing.T) {
 func TestToobitOrderRequestSignatureIncludesBody(t *testing.T) {
 	const secret = "test-secret"
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body := make([]byte, r.ContentLength)
-		_, _ = r.Body.Read(body)
+		body, _ := io.ReadAll(r.Body)
 		q := r.URL.Query()
 		sig := q.Get("signature")
 		q.Del("signature")
@@ -109,5 +110,4 @@ func TestToobitOrderRequestSignatureIncludesBody(t *testing.T) {
 	}
 	_, err := c.request(context.Background(), "POST", "/api/v1/test", values("symbol", "BTC-SWAP-USDT"), map[string]any{"side":"BUY_OPEN"}, "ob123")
 	if err != nil { t.Fatal(err) }
-	_ = url.Values{}
 }
