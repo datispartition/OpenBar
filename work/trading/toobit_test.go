@@ -112,3 +112,31 @@ func TestToobitOrderRequestSignatureIncludesBody(t *testing.T) {
 	_, err := c.request(context.Background(), "POST", "/api/v1/test", values("symbol", "BTC-SWAP-USDT"), map[string]any{"side":"BUY_OPEN"}, "ob123")
 	if err != nil { t.Fatal(err) }
 }
+
+func TestToobitContractQuantityRules(t *testing.T) {
+	spec := toobitContractSpec{
+		Symbol:"SOL-SWAP-USDT", Status:"TRADING", ContractMultiplier:"0.01", MinTradePrecision:"0.1",
+		Filters:[]toobitFilter{
+			{FilterType:"LOT_SIZE", MinQty:"0.001", MaxQty:"100", StepSize:"0.0001"},
+			{FilterType:"PRICE_FILTER", TickSize:"0.01"},
+		},
+	}
+	if err := toobitValidateQuantity(spec, "0.1", false); err != nil {
+		t.Fatalf("valid opening quantity rejected: %v", err)
+	}
+	if err := toobitValidateQuantity(spec, "0.01", false); err == nil {
+		t.Fatal("opening quantity below minQty accepted")
+	}
+	if err := toobitValidateQuantity(spec, "0.01", true); err != nil {
+		t.Fatalf("valid reduce-only dust closure rejected: %v", err)
+	}
+	if err := toobitValidateQuantity(spec, "0.15", false); err == nil {
+		t.Fatal("quantity with too many decimals accepted")
+	}
+	if err := toobitValidatePrice(spec, "100.01"); err != nil {
+		t.Fatalf("valid price tick rejected: %v", err)
+	}
+	if err := toobitValidatePrice(spec, "100.015"); err == nil {
+		t.Fatal("price not aligned to tick size accepted")
+	}
+}
