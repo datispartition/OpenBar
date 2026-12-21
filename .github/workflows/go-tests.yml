@@ -25,3 +25,34 @@ jobs:
       - name: Run tests
         working-directory: work
         run: go test ./...
+
+  build-windows:
+    runs-on: windows-latest
+    needs: test
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: work/go.mod
+          cache-dependency-path: work/go.sum
+
+      - name: Build Windows x64
+        working-directory: work
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          go build -trimpath -ldflags "-s -w" -o dist/OpenBar.exe .
+
+      - name: Package ZIP
+        working-directory: work
+        run: Compress-Archive -Path dist/OpenBar.exe -DestinationPath dist/OpenBar-Toobit-Windows-x64.zip -Force
+
+      - name: Upload Windows ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenBar-Toobit-Windows-x64
+          path: work/dist/OpenBar-Toobit-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 14
