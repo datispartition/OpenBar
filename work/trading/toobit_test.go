@@ -117,17 +117,17 @@ func TestToobitContractQuantityRules(t *testing.T) {
 	spec := toobitContractSpec{
 		Symbol:"SOL-SWAP-USDT", Status:"TRADING", ContractMultiplier:"0.01", MinTradePrecision:"0.1",
 		Filters:[]toobitFilter{
-			{FilterType:"LOT_SIZE", MinQty:"0.001", MaxQty:"100", StepSize:"0.0001"},
+			{FilterType:"LOT_SIZE", MinQty:"0.002", MaxQty:"100", StepSize:"0.001"},
 			{FilterType:"PRICE_FILTER", TickSize:"0.01"},
 		},
 	}
-	if err := toobitValidateQuantity(spec, "0.1", false); err != nil {
+	if err := toobitValidateQuantity(spec, "0.2", false); err != nil {
 		t.Fatalf("valid opening quantity rejected: %v", err)
 	}
-	if err := toobitValidateQuantity(spec, "0.01", false); err == nil {
+	if err := toobitValidateQuantity(spec, "0.1", false); err == nil {
 		t.Fatal("opening quantity below minQty accepted")
 	}
-	if err := toobitValidateQuantity(spec, "0.01", true); err != nil {
+	if err := toobitValidateQuantity(spec, "0.1", true); err != nil {
 		t.Fatalf("valid reduce-only dust closure rejected: %v", err)
 	}
 	if err := toobitValidateQuantity(spec, "0.15", false); err == nil {
