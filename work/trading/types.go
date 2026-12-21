@@ -58,6 +58,7 @@ type Order struct {
 	StopLoss, TakeProfit                                                          string
 	Time                                                                          string // exchange timestamp (raw ms, or RFC3339), used for the trade history
 	AvgPrice                                                                      string // actual average fill price (avgPrice / avgPx / priceAvg), used for realized PnL
+	ContractMultiplier                                                           string // base-asset quantity represented by one contract, when the venue reports it
 	ReduceOnly                                                                    bool
 	Algo                                                                          bool
 }
