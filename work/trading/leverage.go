@@ -207,6 +207,7 @@ func (c *Client) utaLeverages(ctx context.Context, symbol string) ([]LeverageSet
 }
 
 func (c *Client) toobitLeverages(ctx context.Context, symbol string) ([]LeverageSetting, error) {
+	if symbol == "" { return nil, nil } // Toobit requires a contract symbol for this endpoint.
 	q := values()
 	if symbol != "" { q.Set("symbol", symbol) }
 	v, err := c.request(ctx, "GET", "/api/v1/futures/accountLeverage", q, nil, "")
