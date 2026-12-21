@@ -320,6 +320,9 @@ func (c *Client) toobitEnsureMarginMode(ctx context.Context, symbol, mode string
 }
 
 func (c *Client) toobitPlace(ctx context.Context, r OrderRequest) (Order, error) {
+	if r.ReduceOnly && (r.PositionSide == "long" && r.Side != "sell" || r.PositionSide == "short" && r.Side != "buy") {
+		return Order{}, errors.New("Toobit reduce-only side must close the selected position direction")
+	}
 	if err := c.toobitValidateOrder(ctx, r); err != nil { return Order{}, err }
 	if err := c.toobitEnsureMarginMode(ctx, r.Symbol, r.MarginMode); err != nil { return Order{}, err }
 	side := toobitSide(r.Side, r.PositionSide, r.ReduceOnly)
