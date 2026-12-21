@@ -109,8 +109,28 @@ func (c *Client) toobitPositions(ctx context.Context, symbol string) ([]Position
 	return out, nil
 }
 
+func (c *Client) toobitContractMultipliers(ctx context.Context) (map[string]string, error) {
+	v, err := c.request(ctx, "GET", "/api/v1/exchangeInfo", values(), nil, "")
+	if err != nil { return nil, err }
+	m := obj(v)
+	rs, err := queryRows(m["contracts"])
+	if err != nil { return nil, err }
+	out := make(map[string]string, len(rs))
+	for _, row := range rs {
+		symbol, multiplier := str(row, "symbol"), str(row, "contractMultiplier")
+		if symbol != "" && positive(multiplier) { out[symbol] = multiplier }
+	}
+	return out, nil
+}
+
 func (c *Client) toobitTrades(ctx context.Context, symbol string) ([]Order, error) {
 	if symbol == "" { return nil, nil } // Toobit requires a symbol for fill history.
+	multipliers, err := c.toobitContractMultipliers(ctx)
+	if err != nil { return nil, err }
+	multiplier := multipliers[symbol]
+	if !positive(multiplier) {
+		return nil, errors.New("Toobit contract multiplier is unavailable; fill-level PnL cannot be calculated safely")
+	}
 	v, err := c.request(ctx, "GET", "/api/v1/futures/userTrades", values("symbol", symbol, "limit", "1000"), nil, "")
 	if err != nil { return nil, err }
 	rs, err := queryRows(v)
@@ -130,13 +150,15 @@ func (c *Client) toobitTrades(ctx context.Context, symbol string) ([]Order, erro
 			ID: str(r, "id"), ClientID: str(r, "orderId"), Symbol: str(r, "symbol"),
 			Side: outSide, PositionSide: posSide, Type: strings.ToLower(str(r, "type")),
 			Amount: qty, Filled: qty, Price: price, AvgPrice: price,
-			Status: "filled", Time: str(r, "time"), ReduceOnly: strings.HasSuffix(side, "_CLOSE"),
+			Status: "filled", Time: str(r, "time"), ContractMultiplier: multiplier,
+			ReduceOnly: strings.HasSuffix(side, "_CLOSE"),
 		})
 	}
 	return out, nil
 }
 
 func (c *Client) toobitOrders(ctx context.Context, symbol string, history bool) ([]Order, error) {
+	if history && symbol != "" { return c.toobitTrades(ctx, symbol) }
 	path := "/api/v1/futures/openOrders"
 	if history { path = "/api/v1/futures/historyOrders" }
 	q := values("limit", "1000")
@@ -149,11 +171,6 @@ func (c *Client) toobitOrders(ctx context.Context, symbol string, history bool) 
 	for _, r := range rs {
 		if str(r, "orderId") == "" { continue }
 		out = append(out, toobitOrder(r))
-	}
-	if history && symbol != "" {
-		fills, fillErr := c.toobitTrades(ctx, symbol)
-		if fillErr != nil { return out, fillErr }
-		out = append(out, fills...)
 	}
 	return out, nil
 }
