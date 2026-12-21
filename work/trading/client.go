@@ -354,6 +354,7 @@ func (c *Client) request(ctx context.Context, method, path string, q url.Values,
 				return nil, errors.New("Invalid exchange response shape")
 			}
 		}
+		if c.cfg.Exchange == Toobit { if _, ok := result.([]any); ok { return result, nil } }
 		m, _ := result.(map[string]any)
 		code := str(m, "code")
 		failed := resp.StatusCode < 200 || resp.StatusCode >= 300
