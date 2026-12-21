@@ -653,6 +653,7 @@ func (a *application) realOrderControls(t *ui.Theme, k palette, compact bool) {
 			Label(lang.T("真实委托数量")).ReadOnly(s.Writing)
 	}
 	unit := lang.T("基础币")
+	if s.Config.Exchange == trading.Toobit { unit = lang.T("Contracts") }
 	if s.Config.Exchange == trading.OKX && s.Config.Market == trading.Perpetual {
 		unit = lang.T("张")
 	}
