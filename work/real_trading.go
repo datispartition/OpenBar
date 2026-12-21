@@ -1099,6 +1099,71 @@ func realDecimalText(n *big.Rat) string {
 	return strings.TrimRight(strings.TrimRight(n.FloatString(18), "0"), ".")
 }
 
+func realManualTradePnL(trade realManualTrade) (string, bool) {
+	qty, entry, exit := realDecimal(trade.Amount), realDecimal(trade.EntryPrice), realDecimal(trade.ExitPrice)
+	fee := realDecimal(trade.Fee)
+	if qty.Sign() <= 0 || entry.Sign() <= 0 || exit.Sign() <= 0 || fee.Sign() < 0 {
+		return "", false
+	}
+	delta := new(big.Rat).Sub(exit, entry)
+	if trade.Side == "short" { delta.Neg(delta) } else if trade.Side != "long" { return "", false }
+	pnl := new(big.Rat).Mul(delta, qty)
+	pnl.Sub(pnl, fee)
+	return realDecimalText(pnl), true
+}
+
+func (a *application) saveManualRealTrade() {
+	s := &a.realTrade
+	d := s.ManualDraft
+	d.Symbol, d.Notes = strings.TrimSpace(d.Symbol), strings.TrimSpace(d.Notes)
+	d.Amount, d.EntryPrice, d.ExitPrice = strings.TrimSpace(d.Amount), strings.TrimSpace(d.EntryPrice), strings.TrimSpace(d.ExitPrice)
+	d.Fee = strings.TrimSpace(d.Fee)
+	if d.Fee == "" { d.Fee = "0" }
+	if d.Symbol == "" || d.Side != "long" && d.Side != "short" || len(d.Notes) > 500 {
+		s.Message = lang.T("Enter a symbol, choose Long or Short, and keep notes under 500 characters.")
+		return
+	}
+	pnl, ok := realManualTradePnL(d)
+	if !ok {
+		s.Message = lang.T("Enter positive quantity, entry price, exit price, and a non-negative fee.")
+		return
+	}
+	d.ID = realClientID()
+	if d.ID == "" {
+		s.Message = lang.T("Could not create a trade record ID.")
+		return
+	}
+	d.Profile, d.PnL, d.At = trading.ProfileID(s.Config), pnl, time.Now()
+	s.Journal.ManualTrades = append(s.Journal.ManualTrades, d)
+	if err := a.saveRealJournal(); err != nil {
+		s.Journal.ManualTrades = s.Journal.ManualTrades[:len(s.Journal.ManualTrades)-1]
+		s.Message = err.Error()
+		return
+	}
+	s.ManualDraft = realManualTrade{Symbol: d.Symbol, Side: d.Side, Fee: "0"}
+	s.Message = lang.T("Manual trade saved locally.")
+	s.Revision++
+}
+
+func (a *application) deleteManualRealTrade(id string) {
+	s := &a.realTrade
+	for i, trade := range s.Journal.ManualTrades {
+		if trade.ID != id { continue }
+		old := trade
+		s.Journal.ManualTrades = append(s.Journal.ManualTrades[:i], s.Journal.ManualTrades[i+1:]...)
+		if err := a.saveRealJournal(); err != nil {
+			s.Journal.ManualTrades = append(s.Journal.ManualTrades, realManualTrade{})
+			copy(s.Journal.ManualTrades[i+1:], s.Journal.ManualTrades[i:])
+			s.Journal.ManualTrades[i] = old
+			s.Message = err.Error()
+			return
+		}
+		s.Message = lang.T("Manual trade removed.")
+		s.Revision++
+		return
+	}
+}
+
 func (a *application) resumeRealTradingProtection() { a.loadRealJournal(); a.startRealGuardian() }
 
 func (a *application) startRealGuardian() {
