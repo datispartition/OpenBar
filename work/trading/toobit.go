@@ -183,7 +183,7 @@ func (c *Client) toobitTrades(ctx context.Context, symbol string) ([]Order, erro
 		if feeErr != nil { netFee = commission }
 		out = append(out, Order{
 			ID: str(r, "id"), ClientID: str(r, "orderId"), Symbol: str(r, "symbol"),
-			Side: outSide, PositionSide: posSide, Type: strings.ToLower(str(r, "type")),
+			Side: outSide, PositionSide: posSide, Type: "trade",
 			Amount: qty, Filled: qty, Price: price, AvgPrice: price,
 			Status: "filled", Time: str(r, "time"), ContractMultiplier: multiplier,
 			Fee: netFee, FeeAsset: str(r, "commissionAsset"),
