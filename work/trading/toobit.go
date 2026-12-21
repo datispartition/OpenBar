@@ -314,12 +314,13 @@ func (c *Client) toobitPlace(ctx context.Context, r OrderRequest) (Order, error)
 	q := values(
 		"symbol", r.Symbol, "side", side, "type", "LIMIT",
 		"quantity", r.Amount, "newClientOrderId", r.ClientID,
-		"priceType", "INPUT", "timeInForce", "GTC",
+		"priceType", "INPUT",
 	)
 	if r.Type == "market" {
 		q.Set("priceType", "MARKET")
 	} else {
 		q.Set("price", r.Price)
+		q.Set("timeInForce", "GTC")
 	}
 	if r.stopLoss != "" { q.Set("stopLoss", r.stopLoss) }
 	if r.takeProfit != "" { q.Set("takeProfit", r.takeProfit) }
