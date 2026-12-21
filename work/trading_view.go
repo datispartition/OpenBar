@@ -339,6 +339,8 @@ func apiApplyLink(ex trading.Exchange) (string, string) {
 		return "Coinbase International", "https://international.coinbase.com/"
 	case trading.Exness:
 		return "Exness API 密钥与 Gateway 设置", "https://www.exness-api.com/authentication/api-key-and-host-setup"
+	case trading.Toobit:
+		return "Toobit API Management", "https://www.toobit.com/user/sub-api"
 	}
 	return "", ""
 }
@@ -407,6 +409,8 @@ func (a *application) selectTradingProfile(cfg trading.Config) {
 		s.Symbol = "PF_XBTUSD"
 	} else if cfg.Exchange == trading.Exness {
 		s.Symbol = "XAUUSD"
+	} else if cfg.Exchange == trading.Toobit {
+		s.Symbol = "BTC-SWAP-USDT"
 	} else if cfg.Exchange == trading.Hyperliquid && cfg.Market == trading.Spot {
 		// Hyperliquid's tradable spot book is USDC-quoted (PURR/USDC).
 		s.Symbol = "PURRUSDC"
@@ -610,6 +614,8 @@ func brokerName(e trading.Exchange) string {
 		return "Kraken Futures"
 	case trading.Exness:
 		return "Exness"
+	case trading.Toobit:
+		return "Toobit"
 	}
 	return string(e)
 }
@@ -932,7 +938,7 @@ func (a *application) tradingDialog(t *ui.Theme, k palette) {
 							{string(trading.Bitget), brokerName(trading.Bitget)}, {string(trading.Bybit), brokerName(trading.Bybit)},
 							{string(trading.Gate), brokerName(trading.Gate)}, {string(trading.Hyperliquid), brokerName(trading.Hyperliquid)},
 							{string(trading.Coinbase), brokerName(trading.Coinbase)}, {string(trading.Kraken), brokerName(trading.Kraken)},
-							{string(trading.Exness), brokerName(trading.Exness)},
+							{string(trading.Exness), brokerName(trading.Exness)}, {string(trading.Toobit), brokerName(trading.Toobit)},
 						}
 						activeExchange := string(s.Config.Exchange)
 						if isKrakenGroup(s.Config.Exchange) {
@@ -1192,6 +1198,7 @@ func (a *application) tradeConfigView(t *ui.Theme, k palette) {
 			})
 			tradeField(t, "环境", func() {
 				envs := []tradeOption{{"demo", lang.T("模拟盘")}, {"live", lang.T("实盘")}}
+				if s.Config.Exchange == trading.Toobit { envs = []tradeOption{{"live", lang.T("实盘")}} }
 				cur := "live"
 				if s.Config.Demo {
 					cur = "demo"
@@ -1238,7 +1245,7 @@ func (a *application) tradeConfigView(t *ui.Theme, k palette) {
 			tradeField(t, secretLabel, func() {
 				a.tradeTextInput(k, "trade-secret", secretLabel, &s.Config.Secret, true, s.Busy).Style(mygostyle.Grow(1), mygostyle.MinWidth(0))
 			})
-			if s.Config.Exchange != trading.Binance && s.Config.Exchange != trading.Exness {
+			if s.Config.Exchange != trading.Binance && s.Config.Exchange != trading.Exness && s.Config.Exchange != trading.Toobit {
 				tradeField(t, "API Passphrase", func() {
 					a.tradeTextInput(k, "trade-passphrase", "API Passphrase", &s.Config.Passphrase, true, s.Busy).Style(mygostyle.Grow(1), mygostyle.MinWidth(0))
 				})
@@ -1313,6 +1320,8 @@ func tradeSymbolExample(cfg trading.Config) string {
 		example = "PF_XBTUSD"
 	case trading.Exness:
 		example = "XAUUSD"
+	case trading.Toobit:
+		example = "BTC-SWAP-USDT"
 	}
 	return example
 }
@@ -1322,7 +1331,9 @@ func tradeSymbolExample(cfg trading.Config) string {
 func (a *application) tradeSymbolInput(t *ui.Theme, k palette) {
 	s := &a.trading
 	example := "BTCUSDT"
-	if s.Config.Exchange == trading.OKX {
+	if s.Config.Exchange == trading.Toobit {
+		example = "BTC-SWAP-USDT"
+	} else if s.Config.Exchange == trading.OKX {
 		example = "BTC-USDT"
 		if s.Config.Market == trading.Perpetual {
 			example = "BTC-USDT-SWAP"
