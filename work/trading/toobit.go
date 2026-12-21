@@ -271,8 +271,9 @@ func (c *Client) toobitTrades(ctx context.Context, symbol string) ([]Order, erro
 		case "BUY_CLOSE": outSide, posSide = "buy", "short"
 		case "SELL_CLOSE": outSide, posSide = "sell", "long"
 		}
-		qty, price := str(r, "qty"), str(r, "price")
-		if str(r, "id") == "" || !positive(qty) || !positive(price) { continue }
+		tradeID := firstText(r, "id", "tradeId")
+		qty, price := firstText(r, "qty", "quantity"), str(r, "price")
+		if tradeID == "" || !positive(qty) || !positive(price) { continue }
 		commission := str(r, "commission")
 		if commission == "" { commission = "0" }
 		rebate := str(r, "makerRebate")
@@ -280,10 +281,10 @@ func (c *Client) toobitTrades(ctx context.Context, symbol string) ([]Order, erro
 		netFee, feeErr := subtractDecimal(commission, rebate)
 		if feeErr != nil { netFee = commission }
 		out = append(out, Order{
-			ID: str(r, "id"), ClientID: str(r, "orderId"), Symbol: str(r, "symbol"),
+			ID: tradeID, ClientID: str(r, "orderId"), Symbol: str(r, "symbol"),
 			Side: outSide, PositionSide: posSide, Type: "trade",
 			Amount: qty, Filled: qty, Price: price, AvgPrice: price,
-			Status: "filled", Time: str(r, "time"), ContractMultiplier: multiplier,
+			Status: "filled", Time: firstText(r, "time", "timestamp"), ContractMultiplier: multiplier,
 			Fee: netFee, FeeAsset: str(r, "commissionAsset"),
 			ReduceOnly: strings.HasSuffix(side, "_CLOSE"),
 		})
