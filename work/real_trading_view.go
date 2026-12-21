@@ -629,20 +629,24 @@ func (a *application) realOrderControls(t *ui.Theme, k palette, compact bool) {
 	if s.SizeMode == "percent" {
 		sizeLabel = sizeText(s.SizePct)
 	}
-	a.paperMenuButton(t, k, "real-size", sizeLabel, lang.T("下单数量：固定数量或可用资金百分比"), &s.SizeMenu, nil, func() {
+	sizeHint := lang.T("下单数量：固定数量或可用资金百分比")
+	if s.Config.Exchange == trading.Toobit { sizeHint = lang.T("Toobit orders use contract counts. Percentage sizing is disabled until contract rules can be verified.") }
+	a.paperMenuButton(t, k, "real-size", sizeLabel, sizeHint, &s.SizeMenu, nil, func() {
 		ui.Column().Style(mygostyle.Width(150), mygostyle.Padding(4), mygostyle.Gap(2)).Children(func() {
 			paperChoice(t, k, "real-size-fixed", lang.T("固定数量"), s.SizeMode == "fixed", false).OnClick(func() {
 				defer a.publishUI()
 				s.SizeMode = "fixed"
 				a.setPopup(&s.SizeMenu, false)
 			})
-			replayDivider(k, false)
-			for _, p := range realSizes {
+			if s.Config.Exchange != trading.Toobit {
+				replayDivider(k, false)
+				for _, p := range realSizes {
 				paperChoice(t, k, "real-size-"+sizeText(p), sizeText(p), s.SizeMode == "percent" && s.SizePct == p, false).OnClick(func() {
 					defer a.publishUI()
 					s.SizeMode, s.SizePct = "percent", p
 					a.setPopup(&s.SizeMenu, false)
 				})
+				}
 			}
 		})
 	})
