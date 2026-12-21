@@ -2,7 +2,11 @@ package trading
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
+	"net/http"
 	"strings"
 )
 
@@ -111,9 +115,18 @@ func (c *Client) toobitPositions(ctx context.Context, symbol string) ([]Position
 }
 
 func (c *Client) toobitContractMultipliers(ctx context.Context) (map[string]string, error) {
-	v, err := c.request(ctx, "GET", "/api/v1/exchangeInfo", values(), nil, "")
-	if err != nil { return nil, err }
-	m := obj(v)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.host+"/api/v1/exchangeInfo", nil)
+	if err != nil { return nil, errors.New("Could not construct Toobit exchange-info request") }
+	resp, err := c.http.Do(req)
+	if err != nil { return nil, fmt.Errorf("Toobit exchange-info request failed: %s", c.redact(err.Error())) }
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4*1024*1024+1))
+	if err != nil || len(body) > 4*1024*1024 { return nil, errors.New("Invalid Toobit exchange-info response") }
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 { return nil, fmt.Errorf("Toobit exchange-info returned HTTP %d", resp.StatusCode) }
+	var m map[string]any
+	dec := json.NewDecoder(strings.NewReader(string(body)))
+	dec.UseNumber()
+	if err := dec.Decode(&m); err != nil { return nil, errors.New("Invalid Toobit exchange-info JSON") }
 	rs, err := queryRows(m["contracts"])
 	if err != nil { return nil, err }
 	out := make(map[string]string, len(rs))
