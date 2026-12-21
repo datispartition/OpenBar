@@ -146,6 +146,10 @@ func (a *application) loadRealSize(id realIdentity) {
 	a.rememberRealSize()
 	preset := a.set.RealSizePresets[realStopScope(id)]
 	s := &a.realTrade
+	if id.Config.Exchange == trading.Toobit {
+		s.SizeMode, s.Amount, s.SizePct = "fixed", preset.Amount, 0
+		return
+	}
 	if preset.SizeMode == "" {
 		s.SizeMode, s.Amount, s.SizePct = defaultRealSizeMode, "", defaultRealSizePct
 		return
