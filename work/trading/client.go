@@ -370,7 +370,7 @@ func (c *Client) request(ctx context.Context, method, path string, q url.Values,
 				failed = true
 			}
 		case Toobit:
-			failed = failed || code != "200"
+			failed = failed || (code != "" && code != "200")
 		case Gate:
 			// Gate errors carry a label/message instead of a numeric code.
 			if !failed {
