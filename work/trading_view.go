@@ -1835,7 +1835,8 @@ func (a *application) tradeOrderView(t *ui.Theme, k palette) {
 			})
 		})
 		exness := s.Config.Exchange == trading.Exness
-		if !exness {
+		toobit := s.Config.Exchange == trading.Toobit
+		if !exness && !toobit {
 			tradeField(t, "数量单位", func() {
 				units := []tradeOption{{"base", lang.T("按基础币数量")}, {"quote", lang.T("按计价币金额")}}
 				tradeSegments(t, k, "trade-unit", units, s.QuantityUnit, s.Busy, func(unit string) {
@@ -1849,6 +1850,8 @@ func (a *application) tradeOrderView(t *ui.Theme, k palette) {
 			hint := lang.F("基础币 %s，计价币 %s；永续会按交易所规则自动换算，无需输入张数。", trading.BaseSymbol(s.Symbol), tradeQuoteCurrency(s.Symbol))
 			if exness {
 				hint = lang.T("Exness 按手数（lots）下单，须符合品种的最小手数和手数步长。")
+			} else if toobit {
+				hint = lang.T("Toobit quantity is entered in contracts, not base-coin units. Use the contract specifications shown by Toobit.")
 			}
 			ui.Text(hint).Style(mygostyle.FontSize(12), mygostyle.TextColor(t.TextMuted), mygostyle.Grow(1), mygostyle.MinWidth(0))
 		})
